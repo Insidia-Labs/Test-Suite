@@ -16,6 +16,6 @@ notes: >-
 install:
   kind: pip
   python: "3.14"
-  packages: ['insidia-labs-lynx @ git+https://github.com/Insidia-Labs/Lynx@4196164e4fbbab33ded4949b87d65f95880d7001']
+  packages: ['insidia-labs-lynx @ git+https://github.com/Insidia-Labs/Lynx@3495d4acd9648a98d39fdac4d385213f14768265']
   binaries: [lynx]
-verified: true  # 2026-11-25: sast scored on Juice Shop (30 cases, 75 findings parsed)
+verified: true  # 2026-12-01: sast scored on Juice Shop (30 cases, 75 findings parsed)
