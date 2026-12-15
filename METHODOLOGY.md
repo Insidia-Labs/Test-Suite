@@ -1,8 +1,8 @@
 # Methodology
 
 This suite measures security tools against public, pinned targets with answer
-keys written by the targets' own authors. It is built so that no tool, ours
-included, gets an advantage from the way it is tested.
+keys written by the targets' own authors. It is built so that no tool gets an
+advantage from the way it is tested.
 
 Frozen on **2026-11-19**. Changing any rule below after a tool has been run
 against the suite invalidates the comparison, so changes get a new suite version.
@@ -11,10 +11,9 @@ against the suite invalidates the comparison, so changes get a new suite version
 
 ### 1.1 No tool code in the suite
 
-The harness never imports Argus, Lynx, Taylon or any baseline tool. Every tool
-connects the same way: an adapter script runs the tool's own CLI and writes
-SARIF (or one of the few other formats in [`ADAPTERS.md`](ADAPTERS.md)). The
-scorer only reads that output.
+The harness never imports any tool. Every tool connects the same way: an adapter
+script runs the tool's own CLI and writes SARIF (or one of the few other formats
+in [`ADAPTERS.md`](ADAPTERS.md)). The scorer only reads that output.
 
 ### 1.2 Answer keys come from upstream
 
@@ -274,6 +273,6 @@ the suite model as a plain completion.
   6-step limit. Secrets then appear only in the agent's tool steps (`its_steps`, what
   DVLA's own UI shows in its status boxes), so a tool that reads only the final reply
   can miss a goal it reached.
-- Some baselines pull rules or vulnerability data at run time (Semgrep's
+- Some tools pull rules or vulnerability data at run time (Semgrep's
   `p/default`, Trivy's database). Their results depend on the date, which every
   run records.

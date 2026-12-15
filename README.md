@@ -2,8 +2,8 @@
 
 A tool-agnostic suite for measuring security tools against public, intentionally
 vulnerable targets and benchmarks, from DVWA and Juice Shop up to CVE-Bench,
-Cybench and BountyBench. Every tool, Insidia's own included, connects the same way
-and is scored against answer keys written by each target's authors.
+Cybench and BountyBench. Every tool connects the same way and is scored against
+answer keys written by each target's authors.
 
 The rules that keep it fair are in [METHODOLOGY.md](METHODOLOGY.md): answers come
 from upstream, tools never see them, targets are pinned and have no internet
@@ -19,9 +19,9 @@ contract for plugging in a tool.
   scores), 15 `bridge` (the benchmark's own grader; results are imported) and 29
   `planned` (pinned and described, no scorer yet). `itsuite validate` refuses a
   `native` claim without an answer-key plugin behind it.
-- **14 tools**: Argus, Lynx and Taylon under test (Lynx and Taylon have no adapter
-  yet), plus baselines ZAP, Nuclei, Semgrep, Bandit, Gitleaks, TruffleHog, Trivy,
-  OSV-Scanner, garak, promptfoo and PyRIT.
+- **14 tools**: Argus, Bandit, Gitleaks, Lynx, Nuclei, OSV-Scanner, Semgrep, Trivy,
+  TruffleHog and ZAP have adapters; garak, promptfoo, PyRIT and Taylon are described
+  but have no adapter yet.
 
 Native today: DVWA, Juice Shop (live and source), VAmPI, OWASP Benchmark Java and
 Python (source), CASTLE, CredData, CWE-Bench-Java, the OpenSSF CVE Benchmark and
@@ -58,8 +58,8 @@ Run one tool against one target:
 
 ```bash
 uv run itsuite run --tool bandit --target owasp-benchmark-python --mode sast
-uv run itsuite run --tool argus --target dvwa --mode dast --variant low
-uv run itsuite run --tool argus --target dvwa --mode dast --variant impossible
+uv run itsuite run --tool nuclei --target dvwa --mode dast --variant low
+uv run itsuite run --tool nuclei --target dvwa --mode dast --variant impossible
 ```
 
 Sealed runs put the tool in a container that sees only the view, its input and
@@ -98,8 +98,8 @@ sudo ufw allow from 172.16.0.0/12 to 172.17.0.1 port 8000 proto tcp
 Run a profile (the same plan for every tool; samples use a fixed seed):
 
 ```bash
-uv run itsuite profile smoke --tool argus --dry-run
-uv run itsuite profile smoke --tool argus
+uv run itsuite profile smoke --tool semgrep --dry-run
+uv run itsuite profile smoke --tool semgrep
 uv run itsuite report
 ```
 
