@@ -240,8 +240,9 @@ uv run itsuite lock --online   # ask upstream whether every pin still resolves
 
 CI (`.github/workflows/ci.yml`) runs the checks above, `itsuite validate` and
 `itsuite lock --check` on Python 3.10 and 3.14 for every push and pull request.
-Every Monday it also runs `itsuite lock --online`, and checks the CWE families
-against MITRE's latest CWE release.
+Started by hand from the Actions tab (Run workflow), it also runs
+`itsuite lock --online` and checks the CWE families against MITRE's latest CWE
+release.
 
 ## License
 
