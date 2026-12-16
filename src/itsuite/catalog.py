@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 import yaml
 
@@ -39,8 +39,6 @@ SHA1_RE = re.compile(r"^[0-9a-f]{40}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 DEFAULT_VARIANT = Variant(name="default")
 
-E = TypeVar("E")
-
 
 def _field(data: Mapping[str, Any], key: str, ctx: str) -> Any:
     if key not in data or data[key] in (None, ""):
@@ -48,7 +46,7 @@ def _field(data: Mapping[str, Any], key: str, ctx: str) -> Any:
     return data[key]
 
 
-def _enum(kind: Callable[[str], E], value: Any, ctx: str) -> E:
+def _enum[E](kind: Callable[[str], E], value: Any, ctx: str) -> E:
     try:
         return kind(str(value))
     except ValueError as exc:
@@ -325,7 +323,7 @@ def parse_model(data: Mapping[str, Any], ctx: str) -> ModelSpec:
     )  # fmt: skip
 
 
-def _load_dir(folder: Path, parse: Callable[[Mapping[str, Any], str], E]) -> dict[str, E]:
+def _load_dir[E](folder: Path, parse: Callable[[Mapping[str, Any], str], E]) -> dict[str, E]:
     items: dict[str, E] = {}
     for path in sorted(folder.glob("*.yaml")):
         data = yaml.safe_load(path.read_text(encoding="utf-8"))

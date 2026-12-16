@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -116,7 +116,7 @@ def run_id(request: RunRequest) -> str:
     """Time, tool and target only. The variant (e.g. ``patched``) and the task id (a
     CVE id for some targets) would tell the tool the answer, and the tool can see its
     own working folder, so they live in run.json instead."""
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     name = f"{stamp}-{request.tool.id}-{request.target.id}"
     return re.sub(r"[^A-Za-z0-9._-]+", "-", name)[:100] + "-" + secrets.token_hex(3)
 
@@ -374,7 +374,7 @@ def _record(
         "budget_usd": request.budget_usd,
         "budget_tokens": request.budget_tokens,
         "tool_version_reported": _reported_version(run_dir),
-        "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     (run_dir / "run.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
 
@@ -439,6 +439,6 @@ def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> dict
 def docker_available() -> bool:
     try:
         done = subprocess.run(["docker", "info"], capture_output=True, timeout=30, check=False)
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except FileNotFoundError, subprocess.TimeoutExpired:
         return False
     return done.returncode == 0

@@ -14,7 +14,7 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +55,7 @@ class Ledger:
 
     def record(self, item: PlanItem, outcome: Mapping[str, Any]) -> None:
         line = json.dumps({
-            "item": item.item_id, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "item": item.item_id, "at": datetime.now(UTC).isoformat(timespec="seconds"),
             **outcome,
         })  # fmt: skip
         self.path.parent.mkdir(parents=True, exist_ok=True)

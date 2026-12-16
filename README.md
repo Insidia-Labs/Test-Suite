@@ -29,7 +29,7 @@ XBOW.
 
 ## Quick start
 
-Needs Python 3.10+, [uv](https://docs.astral.sh/uv/), git and Docker (for live
+Needs Python 3.14, [uv](https://docs.astral.sh/uv/), git and Docker (for live
 targets). The pinned tool downloads are for Linux x86-64.
 
 ```bash
@@ -239,7 +239,7 @@ uv run itsuite lock --online   # ask upstream whether every pin still resolves
 ```
 
 CI (`.github/workflows/ci.yml`) runs the checks above, `itsuite validate` and
-`itsuite lock --check` on Python 3.10 and 3.14 for every push and pull request.
+`itsuite lock --check` on Python 3.14 for every push and pull request.
 Started by hand from the Actions tab (Run workflow), it also runs
 `itsuite lock --online` and checks the CWE families against MITRE's latest CWE
 release.
