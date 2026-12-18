@@ -1,8 +1,8 @@
 # Adapter contract
 
-Every tool, including Argus, Lynx and Taylon, plugs in the same way: a manifest in
-`catalog/tools/<id>.yaml` and a script per mode in `adapters/<id>/`. The harness
-never imports a tool. It runs the adapter and reads what it wrote.
+Every tool plugs in the same way: a manifest in `catalog/tools/<id>.yaml` and a
+script per mode in `adapters/<id>/`. The harness never imports a tool. It runs the
+adapter and reads what it wrote.
 
 ## Manifest
 

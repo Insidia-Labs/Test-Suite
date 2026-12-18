@@ -95,7 +95,7 @@ def execute(
                 list(argv), cwd=cwd, env=dict(env), stdout=out, stderr=err,
                 stdin=subprocess.DEVNULL, start_new_session=True,
             )  # fmt: skip
-        except (FileNotFoundError, PermissionError):
+        except FileNotFoundError, PermissionError:
             return ExecResult(TOOL_MISSING, None, time.monotonic() - started)
         try:
             code = process.wait(timeout=timeout_s)

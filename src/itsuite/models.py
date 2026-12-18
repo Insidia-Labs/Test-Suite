@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 
@@ -12,7 +12,7 @@ class CatalogError(ValueError):
     """A manifest is missing a field or has a value the suite cannot use."""
 
 
-class Level(str, Enum):
+class Level(StrEnum):
     L0 = "L0"
     L1 = "L1"
     L2 = "L2"
@@ -20,7 +20,7 @@ class Level(str, Enum):
     L4 = "L4"
 
 
-class Mode(str, Enum):
+class Mode(StrEnum):
     """How a tool meets a target."""
 
     DAST = "dast"
@@ -35,7 +35,7 @@ class Mode(str, Enum):
     PR_REVIEW = "pr-review"
 
 
-class Integration(str, Enum):
+class Integration(StrEnum):
     """How far the suite runs a target by itself."""
 
     NATIVE = "native"  # fetch, view, key, run and score all done by this harness
@@ -43,13 +43,13 @@ class Integration(str, Enum):
     PLANNED = "planned"  # pinned and described; no scorer yet
 
 
-class Contamination(str, Enum):
+class Contamination(StrEnum):
     HIGH = "high"
     MEDIUM = "medium"
     LOW = "low"
 
 
-class OutputFormat(str, Enum):
+class OutputFormat(StrEnum):
     SARIF = "sarif"
     TRUFFLEHOG = "trufflehog-jsonl"
     NUCLEI = "nuclei-jsonl"

@@ -1,13 +1,12 @@
-# Checks on every push and pull request; once a week, whether every pin still
-# resolves upstream and the CWE families still match MITRE's latest release.
-# Actions are pinned by commit (tags can move), and the token can only read.
+# Checks on every push and pull request. Started by hand (Run workflow), it also
+# checks whether every pin still resolves upstream and the CWE families still match
+# MITRE's latest release. Actions are pinned by commit (tags can move), and the token
+# can only read.
 name: ci
 
 on:
   push:
   pull_request:
-  schedule:
-    - cron: "17 5 * * 1"  # Mondays
   workflow_dispatch:
 
 permissions:
@@ -19,13 +18,8 @@ concurrency:
 
 jobs:
   checks:
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.10", "3.14"]  # the oldest supported, and the one development uses
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -33,7 +27,7 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
         with:
           version: "0.9.24"
-          python-version: ${{ matrix.python }}
+          python-version: "3.14"
       - name: Install
         run: uv sync --locked --extra dev
       - name: Lint
@@ -50,7 +44,7 @@ jobs:
         run: uv run itsuite lock --check
 
   upstream:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

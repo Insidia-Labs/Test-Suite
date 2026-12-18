@@ -149,7 +149,7 @@ def start(
         if model is not None:
             _check_model(project, model[0], model[1], runner)
         root_url, base_url = _wait_ready(runtime, host_ports[exposes[0]])
-    except (DockerError, IsolationError):
+    except DockerError, IsolationError:
         docker_ops.compose_down(project, runner)
         raise
     networks = tuple(target_networks(isolated, project.name))
@@ -190,7 +190,7 @@ def rewritten_copy(src: Path, dest: Path, rewrite: Mapping[str, str]) -> Path:
             continue
         try:
             text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
+        except UnicodeDecodeError, OSError:
             continue
         new = text
         for old, value in rewrite.items():

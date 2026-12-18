@@ -10,7 +10,7 @@ import os
 import secrets
 import shutil
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from itsuite.findings import FindingsError, load_findings
@@ -45,7 +45,7 @@ def _read_version(out_dir: Path) -> str:
 def check(tool: ToolSpec, mode: Mode, root: Path, source: str = "", url: str = "",
           timeout_s: int = 1800) -> CheckResult:  # fmt: skip
     tool_mode = tool.modes[mode]
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     work = root / ".cache" / "checks" / f"{stamp}-{tool.id}-{mode.value}-{secrets.token_hex(3)}"
     out_dir, input_dir = work / "out", work / "input"
     out_dir.mkdir(parents=True)

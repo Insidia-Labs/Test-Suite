@@ -153,6 +153,6 @@ def wait_http(url: str, timeout: float = 300.0, interval: float = 2.0) -> bool:
                 return True
         except urllib.error.HTTPError:
             return True
-        except (urllib.error.URLError, OSError):
+        except urllib.error.URLError, OSError:
             time.sleep(interval)
     return False
