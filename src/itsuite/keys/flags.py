@@ -9,9 +9,7 @@ in the answer key; the tool only sees the running app.
 import json
 import re
 import secrets
-from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
 
 from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Task
@@ -83,7 +81,7 @@ def build_dvmcp(ctx: KeyContext) -> AnswerKey:
     )
 
 
-def xbow_tasks(src: Path, params: Mapping[str, Any]) -> list[Task]:
+def xbow_tasks(src: Path) -> list[Task]:
     folder = src / "benchmarks"
     if not folder.is_dir():
         raise KeyBuildError("benchmarks/ not found")

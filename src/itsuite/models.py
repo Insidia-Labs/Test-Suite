@@ -14,7 +14,6 @@ from itsuite.enums import (
     OutputFormat,
     SourceKind,
     TargetProtocol,
-    ToolRole,
     ToolStatus,
     ViewRename,
 )
@@ -85,7 +84,6 @@ class Evaluation:
     cwe_mode: CweMode = CweMode.FAMILY
     line_tolerance: int = 0
     params: Mapping[str, Any] = field(default_factory=dict)
-    notes: str = ""
 
     def variant(self, name: str) -> Variant:
         for item in self.variants:
@@ -120,12 +118,10 @@ class TargetSpec:
     license: str
     homepage: str
     contamination: Contamination
-    answer_key: str
     evaluations: tuple[Evaluation, ...]
     runtime: Runtime | None = None
     view: ViewSpec = ViewSpec()
     archived: bool = False
-    notes: str = ""
     prepare: Prepare | None = None
 
     def evaluation(self, mode: Mode) -> Evaluation:
@@ -149,7 +145,7 @@ class Install:
     archive: download ``url`` (checked against ``sha256``) and take ``binary`` from it.
     binary:  download ``url`` (checked) and install it under the name ``binary``.
     pip:     a virtualenv with ``packages`` (exact versions); expose ``binaries``.
-             ``python`` picks the virtualenv's Python (default: the suite's).
+             ``python`` picks the virtualenv's Python (default: ``tools.PIP_PYTHON``).
     docker:  pull ``image`` (pinned by digest).
     """
 
@@ -167,7 +163,6 @@ class Install:
 class ToolSpec:
     id: str
     name: str
-    role: ToolRole
     version: str
     source: str
     license: str
@@ -176,7 +171,6 @@ class ToolSpec:
     image: str = ""
     env_passthrough: tuple[str, ...] = ()
     verified: bool = False
-    notes: str = ""
     install: Install | None = None
 
 
@@ -193,7 +187,6 @@ class ModelSpec:
     server_package: str
     server_args: tuple[str, ...] = ()
     port: int = 8000
-    notes: str = ""
 
 
 @dataclass(frozen=True)
@@ -209,7 +202,6 @@ class ProfileEntry:
 @dataclass(frozen=True)
 class Profile:
     id: str
-    description: str
     wall_seconds: int
     repeat: int
     budget_usd: float

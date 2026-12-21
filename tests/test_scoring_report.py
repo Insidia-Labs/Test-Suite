@@ -9,7 +9,7 @@ import pytest
 from conftest import result, sarif, write
 from itsuite.keys.base import AnswerKey, Case, KeyStore, Location
 from itsuite.report import load_scores, markdown, row
-from itsuite.scoring import confusion_of, score_challenges, score_run
+from itsuite.scoring import score_challenges, score_run
 from itsuite.upstream import UpstreamImportError, import_agentdojo, import_jsonl, summarize
 
 
@@ -76,7 +76,7 @@ def test_score_run_token_key_writes_score_and_adjudication(tmp_path: Path) -> No
     lines = (run_dir / "adjudication.jsonl").read_text().splitlines()
     assert json.loads(lines[0])["rule"] == "other"
     assert json.loads((run_dir / "score.json").read_text())["run_id"] == "run1"
-    assert confusion_of(score).tp == 1
+    assert score["overall"]["tp"] == 1
 
 
 def test_crashed_run_is_not_scored(tmp_path: Path) -> None:

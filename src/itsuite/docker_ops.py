@@ -6,14 +6,14 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from itsuite.isolation import PROBE_IMAGE
+from itsuite.runner import Runner
 
-Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 UP_TIMEOUT = 1800
 PROBE_URLS = ("https://1.1.1.1", "https://example.com")
 

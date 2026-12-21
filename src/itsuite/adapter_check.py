@@ -6,7 +6,6 @@ adapter ran end to end with the pinned tool and wrote output the scorer can read
 
 import os
 import secrets
-import shutil
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -70,7 +69,3 @@ def check(
     except FindingsError as exc:
         return CheckResult(RunStatus.UNREADABLE_OUTPUT, None, out_dir, version, str(exc))
     return CheckResult(RunStatus.OK, count, out_dir, version)
-
-
-def clear_checks(root: Path) -> None:
-    shutil.rmtree(root / ".cache" / "checks", ignore_errors=True)

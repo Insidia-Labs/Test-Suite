@@ -10,13 +10,12 @@ import json
 import os
 import shutil
 import subprocess
-from collections.abc import Callable
 from pathlib import Path
 
 from itsuite.fetch import sha256_file
 from itsuite.models import Prepare, TargetSpec
+from itsuite.runner import Runner
 
-Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 MARKER = ".itsuite-prepared.json"
 PREPARE_TIMEOUT = 6 * 3600
 

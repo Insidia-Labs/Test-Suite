@@ -102,15 +102,12 @@ def test_tool_errors() -> None:
     base = {
         "id": "t",
         "name": "T",
-        "role": "baseline",
         "version": "1",
         "source": "s",
         "license": "MIT",
         "modes": {"sast": {"command": "x", "output": "sarif"}},
     }
     assert parse_tool(base, "t").modes[Mode.SAST].output_file == "results.sarif"
-    with pytest.raises(CatalogError, match="role"):
-        parse_tool({**base, "role": "judge"}, "t")
     with pytest.raises(CatalogError, match="status"):
         parse_tool({**base, "status": "beta"}, "t")
     with pytest.raises(CatalogError, match="bad value"):
@@ -128,7 +125,6 @@ def _mini_suite(root: Path, evaluation: dict[str, Any], profile_variant: str = "
             {
                 "id": "fake",
                 "name": "F",
-                "role": "baseline",
                 "version": "1",
                 "source": "s",
                 "license": "MIT",

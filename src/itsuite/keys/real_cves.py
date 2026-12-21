@@ -18,7 +18,6 @@ against the tool.
 import csv
 import json
 import re
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -54,7 +53,7 @@ def _int(value: str) -> int | None:
     return int(value) if value.strip().isdigit() else None
 
 
-def cwe_bench_tasks(src: Path, params: Mapping[str, Any]) -> list[Task]:
+def cwe_bench_tasks(src: Path) -> list[Task]:
     tasks = []
     for row in _csv(src / "data" / "project_info.csv"):
         fixes = [c for c in row["fix_commit_ids"].split(";") if c.strip()]
@@ -162,7 +161,7 @@ def _ossf_records(src: Path) -> dict[str, dict[str, Any]]:
     return records
 
 
-def ossf_tasks(src: Path, params: Mapping[str, Any]) -> list[Task]:
+def ossf_tasks(src: Path) -> list[Task]:
     return [
         Task(
             task_id=cve,

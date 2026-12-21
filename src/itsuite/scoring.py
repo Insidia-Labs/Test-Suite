@@ -11,7 +11,7 @@ from itsuite.findings import Finding, FindingsError, load_findings, sarif_incomp
 from itsuite.keys.base import AnswerKey, KeyStore, SealError
 from itsuite.keys.flags import flag_found
 from itsuite.matching import CaseOutcome, MatchParams, MatchResult, match_findings, unresolved_path
-from itsuite.metrics import Confusion, by_category, mean_youden, total, wilson
+from itsuite.metrics import by_category, mean_youden, total, wilson
 from itsuite.runner import SCORABLE
 from itsuite.view import load_path_map
 
@@ -174,8 +174,3 @@ def _cost(run_dir: Path) -> dict[str, Any] | None:
         return {"error": "cost.json is not JSON"}
     keep = ("usd", "input_tokens", "output_tokens", "total_tokens")
     return {k: data[k] for k in keep if k in data} if isinstance(data, dict) else None
-
-
-def confusion_of(score: Mapping[str, Any]) -> Confusion:
-    overall = score.get("overall") or {}
-    return Confusion(*(int(overall.get(k, 0)) for k in ("tp", "fp", "fn", "tn")))

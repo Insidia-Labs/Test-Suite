@@ -18,8 +18,8 @@ from typing import Any
 from itsuite.enums import InstallKind
 from itsuite.fetch import FetchError, download, extract
 from itsuite.models import Install, ToolSpec
+from itsuite.runner import Runner
 
-Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 PIP_PYTHON = "3.12"
 
 

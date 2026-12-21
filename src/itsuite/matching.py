@@ -137,10 +137,6 @@ def location_distance(case: Case, finding: Finding, path: str, tolerance: int) -
     return min(distances) if distances else None
 
 
-def location_hit(case: Case, finding: Finding, path: str, tolerance: int) -> bool:
-    return location_distance(case, finding, path, tolerance) is not None
-
-
 def _assign_token(
     key: AnswerKey, findings: Sequence[Finding], params: MatchParams
 ) -> list[set[int]]:

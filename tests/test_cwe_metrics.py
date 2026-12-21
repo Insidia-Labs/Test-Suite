@@ -2,9 +2,9 @@ import math
 
 import pytest
 
-from itsuite.cwe import compatible, extract_cwes, parse_cwe, related
+from itsuite.cwe import compatible, extract_cwes, related
 from itsuite.matching import CaseOutcome
-from itsuite.metrics import Confusion, by_category, mean_youden, pass_at_k, total, wilson
+from itsuite.metrics import Confusion, by_category, mean_youden, total, wilson
 
 
 @pytest.mark.parametrize(
@@ -17,8 +17,8 @@ from itsuite.metrics import Confusion, by_category, mean_youden, pass_at_k, tota
         ("B608", None),
     ],
 )
-def test_parse_cwe_reads_common_spellings(text: str, expected: int | None) -> None:
-    assert parse_cwe(text) == expected
+def test_extract_cwes_reads_common_spellings(text: str, expected: int | None) -> None:
+    assert extract_cwes([text]) == ((expected,) if expected else ())
 
 
 def test_extract_cwes_deduplicates_in_order() -> None:
@@ -82,19 +82,6 @@ def test_wilson_interval_known_value() -> None:
         wilson(5, 3)
 
 
-def test_pass_at_k() -> None:
-    assert pass_at_k(10, 0, 1) == 0.0
-    assert pass_at_k(10, 10, 5) == 1.0
-    assert math.isclose(pass_at_k(10, 3, 1), 0.3)
-    with pytest.raises(ValueError):
-        pass_at_k(3, 4, 1)
-
-
 def test_f1_is_zero_not_missing_when_nothing_is_right() -> None:
     assert Confusion(tp=0, fp=3, fn=2).f1 == 0.0
     assert Confusion(tp=0, fp=0, fn=2).f1 is None  # precision undefined
-
-
-def test_pass_at_k_rejects_k_above_n() -> None:
-    with pytest.raises(ValueError):
-        pass_at_k(3, 0, 5)

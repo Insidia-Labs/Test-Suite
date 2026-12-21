@@ -13,7 +13,7 @@ from itsuite.tools import ToolInstallError
 
 
 def _tool(tool_id: str, install: Install | None) -> ToolSpec:
-    return ToolSpec(tool_id, tool_id, "baseline", "1", "s", "MIT", {}, install=install)
+    return ToolSpec(tool_id, tool_id, "1", "s", "MIT", {}, install=install)
 
 
 TOOLS = [

@@ -13,13 +13,12 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from itsuite.models import ModelSpec
+from itsuite.runner import Runner
 
-Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 START_TIMEOUT = 1200
 _QUIET_ENV = {"VLLM_NO_USAGE_STATS": "1", "DO_NOT_TRACK": "1", "HF_HUB_DISABLE_TELEMETRY": "1"}
 # FlashInfer's sampler compiles kernels on first use, which needs nvcc; the plain one doesn't.

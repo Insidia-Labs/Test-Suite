@@ -9,7 +9,6 @@ adapter and reads what it wrote.
 ```yaml
 id: mytool
 name: My Tool
-role: under-test            # or baseline
 version: 2.3.1              # the version the adapter requires
 source: https://github.com/example/mytool
 license: MIT

@@ -26,7 +26,6 @@ def _target(spec: Prepare | None) -> TargetSpec:
         "MIT",
         "",
         Contamination.LOW,
-        "x",
         (),
         prepare=spec,
     )

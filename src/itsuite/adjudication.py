@@ -46,8 +46,6 @@ class Decision:
     verdict: Verdict
     note: str
     by: str
-    day: str
-    from_run: str
 
 
 def file_for(root: Path, target: str) -> Path:
@@ -73,8 +71,6 @@ def _decision(item: Mapping[str, Any], where: str) -> Decision:
         verdict=verdict,
         note=str(item.get("note", "")),
         by=str(item["by"]),
-        day=str(item.get("date", "")),
-        from_run=str(item.get("from_run", "")),
     )
 
 

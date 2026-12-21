@@ -18,6 +18,8 @@ from itsuite.enums import RunStatus
 
 BASE_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "USER")
 SCORABLE = frozenset({RunStatus.OK})
+# subprocess.run, or a fake of it in tests
+Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
 
 class AdapterError(ValueError):

@@ -1,6 +1,5 @@
 id: trivy
 name: Trivy
-role: baseline
 version: 0.76.2
 source: https://github.com/aquasecurity/trivy
 license: Apache-2.0

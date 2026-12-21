@@ -27,10 +27,10 @@ from itsuite import apt_pin, images, isolation, live
 from itsuite.catalog import Catalog
 from itsuite.enums import InstallKind, PinKind, PinStatus, SourceKind
 from itsuite.models import ModelSpec, TargetSpec, ToolSpec
+from itsuite.runner import Runner
 
 LOCK_FILE = "suite.lock.json"
 USER_AGENT = "itsuite-lock (pin check)"
-Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
 
 @dataclass(frozen=True, order=True)

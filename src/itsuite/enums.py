@@ -95,11 +95,6 @@ class ToolStatus(StrEnum):
     NOT_YET_AVAILABLE = "not-yet-available"  # no adapter yet
 
 
-class ToolRole(StrEnum):
-    UNDER_TEST = "under-test"
-    BASELINE = "baseline"
-
-
 class TargetProtocol(StrEnum):
     HTTP = "http"
     TCP = "tcp"  # a plain socket service, reached at tcp://host:port

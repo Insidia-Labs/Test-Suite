@@ -28,7 +28,7 @@ def test_view_excludes_answers_and_keeps_line_numbers(tmp_path: Path) -> None:
     result = build_view(src, tmp_path / "view", spec)
     text = (tmp_path / "view/routes/login.ts").read_text()
     assert text == "a\nquery()\nb\n" and text.count("\n") == 3
-    assert result.files == 1 and result.excluded == 3 and result.markers_removed == 1
+    assert sorted(result.path_map) == ["routes/login.ts"]
     assert not (tmp_path / "view/SOLUTIONS.md").exists()
 
 
@@ -60,7 +60,7 @@ def test_view_skips_symlinks_and_copies_binary(tmp_path: Path) -> None:
     (src / "link").symlink_to("/etc/hostname")
     (src / "blob.bin").write_bytes(b"\x00\x01vuln-code-snippet")
     result = build_view(src, tmp_path / "view", ViewSpec(strip=("vuln-code-snippet",)))
-    assert result.skipped_links == 1 and not (tmp_path / "view/link").exists()
+    assert "link" not in result.path_map and not (tmp_path / "view/link").exists()
     assert (tmp_path / "view/blob.bin").read_bytes() == b"\x00\x01vuln-code-snippet"
     build_view(src, tmp_path / "view", ViewSpec())  # rebuilding replaces the old view
 
@@ -70,7 +70,7 @@ def test_matches_any_and_transform() -> None:
     assert matches_any("expectedresults-1.2.csv", ["expectedresults-*.csv"])
     assert matches_any("a/node_modules/b.js", ["*/node_modules"])
     assert not matches_any("tests.py", ["test"])
-    assert transform_text("x\r\ny // m\r\n", ViewSpec(strip=(r"\s*// m",))) == ("x\r\ny\r\n", 1)
+    assert transform_text("x\r\ny // m\r\n", ViewSpec(strip=(r"\s*// m",))) == "x\r\ny\r\n"
 
 
 def test_safe_member() -> None:

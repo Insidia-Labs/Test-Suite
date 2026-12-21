@@ -1,6 +1,5 @@
 id: taylon
 name: Insidia Taylon
-role: under-test
 version: unreleased
 source: https://github.com/Rushi-Balapure/Insidia-Labs-Taylon
 license: GPL-3.0

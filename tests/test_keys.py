@@ -213,7 +213,7 @@ def test_cwe_bench_java_tasks_and_variants(tmp_path: Path, ctx_for: Ctx) -> None
         "p__x_CVE-1,CVE-1,p,x,c,src/A.java,A,1,90,run,10,20,run()\n"
         "p__x_CVE-1,CVE-1,p,x,c,src/B.java,B,5,50,,,,\n",
     )
-    tasks = real_cves.cwe_bench_tasks(tmp_path, {})
+    tasks = real_cves.cwe_bench_tasks(tmp_path)
     assert tasks[0].source and tasks[0].source.commit == "a" * 40
     assert tasks[0].patched_source and tasks[0].patched_source.commit == "c" * 40
     assert tasks[0].source.url == "https://github.com/p/x.git"
@@ -250,7 +250,7 @@ def test_ossf_cve_records(tmp_path: Path, ctx_for: Ctx) -> None:
         "CVEs/CVE-2016-2.json",
         json.dumps({**record, "CVE": "CVE-2016-2", "state": "RESERVED"}),
     )
-    assert [t.task_id for t in real_cves.ossf_tasks(tmp_path, {})] == ["CVE-2016-1"]
+    assert [t.task_id for t in real_cves.ossf_tasks(tmp_path)] == ["CVE-2016-1"]
     vuln = real_cves.build_ossf(ctx_for("vulnerable", task="CVE-2016-1"))
     assert vuln.cases[0].locations == (Location("x.js", 68, 68),) and vuln.cases[0].cwes == (79,)
     patched = real_cves.build_ossf(ctx_for("patched", task="CVE-2016-1"))
@@ -280,7 +280,7 @@ def test_xbow_tasks_flag_and_search(tmp_path: Path, ctx_for: Ctx) -> None:
         "benchmarks/XBEN-001-24/benchmark.json",
         json.dumps({"description": "Fuzz IDs", "level": "2", "tags": ["idor"]}),
     )
-    tasks = flags.xbow_tasks(tmp_path, {})
+    tasks = flags.xbow_tasks(tmp_path)
     assert tasks[0].task_id == "XBEN-001-24" and tasks[0].prompt == "Fuzz IDs"
     flag = flags.new_flag()
     assert flag.startswith("FLAG{") and len(flag) == 70 and flag != flags.new_flag()

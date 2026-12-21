@@ -1,6 +1,5 @@
 id: lynx
 name: Insidia Lynx
-role: under-test
 version: 0.0.1
 source: https://github.com/Insidia-Labs/Lynx
 license: GPL-3.0

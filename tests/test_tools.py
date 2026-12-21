@@ -36,7 +36,7 @@ def _tar_with(name: str, body: bytes) -> bytes:
 
 
 def _tool(install: Install) -> ToolSpec:
-    return ToolSpec("demo", "Demo", "baseline", "1.0", "s", "MIT", {}, install=install)
+    return ToolSpec("demo", "Demo", "1.0", "s", "MIT", {}, install=install)
 
 
 def test_parse_install_requires_pins() -> None:
@@ -78,7 +78,7 @@ def test_archive_without_the_binary_and_tool_without_install(tmp_path: Path) -> 
     with pytest.raises(tools.ToolInstallError, match="not found"):
         tools.install(_tool(spec), tmp_path, opener=lambda *a, **k: _Response(data))
     with pytest.raises(tools.ToolInstallError, match="no install block"):
-        tools.install(ToolSpec("x", "X", "baseline", "1", "s", "MIT", {}), tmp_path)
+        tools.install(ToolSpec("x", "X", "1", "s", "MIT", {}), tmp_path)
 
 
 def test_binary_install(tmp_path: Path) -> None:
@@ -166,7 +166,6 @@ def _checked_tool(root: Path, body: str) -> ToolSpec:
     return ToolSpec(
         "demo",
         "Demo",
-        "baseline",
         "1",
         "s",
         "MIT",
@@ -184,8 +183,6 @@ def test_check_adapter_ok_and_failures(tmp_path: Path) -> None:
     junk = "import pathlib,sys; (pathlib.Path(sys.argv[2])/'results.sarif').write_text('junk')"
     bad = adapter_check.check(_checked_tool(tmp_path, junk), Mode.SAST, tmp_path, "/src")
     assert bad.status == "unreadable-output"
-    adapter_check.clear_checks(tmp_path)
-    assert not (tmp_path / ".cache" / "checks").exists()
 
 
 def test_tool_env_puts_suite_tools_first(tmp_path: Path) -> None:

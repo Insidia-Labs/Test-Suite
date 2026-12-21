@@ -93,14 +93,12 @@ class RunRequest:
     budget_usd: float = 0.0
     budget_tokens: int = 0
     container: bool = False
-    extra: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class Prepared:
     evaluation: Evaluation
     tool_mode: ToolMode
-    plugin: KeyPlugin
     task: Task
     source: Source
     source_dir: Path
@@ -118,12 +116,12 @@ def run_id(request: RunRequest) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "-", name)[:100] + "-" + secrets.token_hex(3)
 
 
-def _resolve_task(plugin: KeyPlugin, bench_src: Path, ev: Evaluation, task_id: str) -> Task:
+def _resolve_task(plugin: KeyPlugin, bench_src: Path, task_id: str) -> Task:
     if plugin.tasks is None:
         if task_id:
             raise RunError(f"{plugin.key_type} has no tasks; drop --task")
         return Task(task_id="")
-    tasks = {t.task_id: t for t in plugin.tasks(bench_src, ev.params)}
+    tasks = {t.task_id: t for t in plugin.tasks(bench_src)}
     if task_id not in tasks:
         sample = ", ".join(list(tasks)[:5])
         raise RunError(f"pick a task with --task (e.g. {sample}); {len(tasks)} available")
@@ -160,7 +158,7 @@ def prepare(request: RunRequest, paths: SuitePaths, flag: str) -> Prepared:
         raise RunError(f"{request.tool.id} has no {request.mode.value} adapter")
     plugin = key_plugin(ev.key)
     bench_src = fetch(target.source, paths.source_dir(target.source))
-    task = _resolve_task(plugin, bench_src, ev, request.task)
+    task = _resolve_task(plugin, bench_src, request.task)
     source = _task_source(target, task, request.variant)
     src = bench_src if source == target.source else fetch(source, paths.source_dir(source))
     if target.prepare is not None:
@@ -187,7 +185,7 @@ def prepare(request: RunRequest, paths: SuitePaths, flag: str) -> Prepared:
     key = plugin.build(ctx)
     digest = paths.keys.seal(key)
     tool_mode = request.tool.modes[request.mode]
-    return Prepared(ev, tool_mode, plugin, task, source, src, key, digest, rotated)
+    return Prepared(ev, tool_mode, task, source, src, key, digest, rotated)
 
 
 def _values(
@@ -203,7 +201,6 @@ def _values(
         "adapter_dir": f"{base}/adapter"
         if inside
         else str(paths.root / "adapters" / request.tool.id),
-        **request.extra,
     }
 
 

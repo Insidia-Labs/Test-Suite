@@ -19,7 +19,6 @@ from itsuite.enums import (
     OutputFormat,
     SourceKind,
     TargetProtocol,
-    ToolRole,
     ToolStatus,
     ViewRename,
 )
@@ -167,7 +166,6 @@ def parse_evaluation(data: Mapping[str, Any], ctx: str) -> Evaluation:
         cwe_mode=cwe_mode,
         line_tolerance=int(data.get("line_tolerance", 0)),
         params=dict(data.get("params") or {}),
-        notes=str(data.get("notes", "")),
     )
 
 
@@ -205,12 +203,10 @@ def parse_target(data: Mapping[str, Any], ctx: str) -> TargetSpec:
         contamination=_enum(
             Contamination, _field(data, "contamination", ctx), ctx, "contamination"
         ),
-        answer_key=str(_field(data, "answer_key", ctx)),
         evaluations=evaluations,
         runtime=parse_runtime(data.get("runtime"), ctx),
         view=parse_view(data.get("view"), ctx),
         archived=bool(data.get("archived", False)),
-        notes=str(data.get("notes", "")),
         prepare=parse_prepare(data.get("prepare"), f"{ctx} [prepare]"),
     )
 
@@ -257,7 +253,6 @@ def parse_tool(data: Mapping[str, Any], ctx: str) -> ToolSpec:
     tool_id = str(_field(data, "id", ctx))
     if not ID_RE.match(tool_id):
         raise CatalogError(f"{ctx}: id must be lowercase kebab-case")
-    role = _enum(ToolRole, _field(data, "role", ctx), ctx, "role")
     modes = {
         _enum(Mode, name, ctx, "mode"): parse_tool_mode(spec, f"{ctx} [{name}]")
         for name, spec in (data.get("modes") or {}).items()
@@ -266,7 +261,6 @@ def parse_tool(data: Mapping[str, Any], ctx: str) -> ToolSpec:
     return ToolSpec(
         id=tool_id,
         name=str(_field(data, "name", ctx)),
-        role=role,
         version=str(_field(data, "version", ctx)),
         source=str(_field(data, "source", ctx)),
         license=str(_field(data, "license", ctx)),
@@ -275,7 +269,6 @@ def parse_tool(data: Mapping[str, Any], ctx: str) -> ToolSpec:
         image=str(data.get("image", "")),
         env_passthrough=_strings(data, "env_passthrough"),
         verified=bool(data.get("verified", False)),
-        notes=str(data.get("notes", "")),
         install=parse_install(data.get("install"), f"{ctx} [install]"),
     )
 
@@ -294,7 +287,6 @@ def parse_profile(data: Mapping[str, Any], ctx: str) -> Profile:
     )
     return Profile(
         id=str(_field(data, "id", ctx)),
-        description=str(_field(data, "description", ctx)),
         wall_seconds=int(_field(data, "wall_seconds", ctx)),
         repeat=int(data.get("repeat", 1)),
         budget_usd=float(data.get("budget_usd", 0)),
@@ -328,7 +320,6 @@ def parse_model(data: Mapping[str, Any], ctx: str) -> ModelSpec:
         server_package=package,
         server_args=_strings(data, "server_args"),
         port=int(data.get("port", 8000)),
-        notes=str(data.get("notes", "")),
     )
 
 

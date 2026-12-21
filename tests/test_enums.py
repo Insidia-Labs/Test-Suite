@@ -35,7 +35,6 @@ from itsuite.keys.base import AnswerKey, Case, Location, digest
         (enums.SourceKind, {"git", "archive"}),
         (enums.InstallKind, {"archive", "binary", "pip", "docker"}),
         (enums.ToolStatus, {"available", "not-yet-available"}),
-        (enums.ToolRole, {"under-test", "baseline"}),
         (enums.TargetProtocol, {"http", "tcp"}),
         (enums.CweMode, {"strict", "family", "any"}),
         (enums.ViewRename, {"", "opaque"}),

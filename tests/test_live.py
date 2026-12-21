@@ -69,7 +69,7 @@ def test_start_writes_isolated_compose_and_checks_egress(
     spec = yaml.safe_load((project / "run" / "compose.isolated.yml").read_text())
     assert "ports" not in spec["services"]["app"]
     assert spec["services"]["app"]["environment"] == {"X": "1"}
-    assert target.exposes == (Expose("app", 80),) and target.networks == ("its-test_default",)
+    assert target.exposes == (Expose("app", 80),)
     assert target.base_url.startswith("http://127.0.0.1:") and target.base_url.endswith("/")
     assert any(c[:2] == ["docker", "run"] and "its-test_default" in c for c in docker.calls)
     live.stop(target, docker)
@@ -141,7 +141,6 @@ def test_endpoints_list_every_exposed_port() -> None:
         "r",
         exposes,
         {exposes[0]: 40001, exposes[1]: 40002},
-        (),
         "/mcp",
     )
     assert live.endpoints(target, False) == {

@@ -1,6 +1,5 @@
 id: argus
 name: Insidia Argus
-role: under-test
 version: 1.0.0
 source: https://github.com/Rushi-Balapure/Insidia-Labs-Argus
 license: Apache-2.0

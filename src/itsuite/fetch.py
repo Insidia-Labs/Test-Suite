@@ -14,8 +14,8 @@ from typing import Any
 from itsuite.enums import SourceKind
 from itsuite.locks import file_lock
 from itsuite.models import Source
+from itsuite.runner import Runner
 
-Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 GIT_TIMEOUT = 1800
 _SAFE_GIT = ("-c", "protocol.file.allow=never", "-c", "core.hooksPath=/dev/null")
 

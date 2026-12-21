@@ -99,12 +99,3 @@ def wilson(successes: int, trials: int, z: float = Z_95) -> tuple[float, float] 
     centre = (p + z * z / (2 * trials)) / denominator
     margin = z * math.sqrt(p * (1 - p) / trials + z * z / (4 * trials * trials)) / denominator
     return max(0.0, centre - margin), min(1.0, centre + margin)
-
-
-def pass_at_k(n: int, c: int, k: int) -> float:
-    """Unbiased pass@k from n attempts with c successes (Chen et al., 2021)."""
-    if not 0 <= c <= n or not 0 < k <= n:
-        raise ValueError("need 0 <= c <= n and 0 < k <= n")
-    if n - c < k:
-        return 1.0
-    return 1.0 - math.comb(n - c, k) / math.comb(n, k)

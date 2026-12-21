@@ -179,9 +179,7 @@ def profile_tasks(profile: Profile, catalog: Catalog, paths: SuitePaths) -> dict
         if entry.tasks or plugin is None or plugin.tasks is None or entry.target in found:
             continue
         src = fetch(target.source, paths.source_dir(target.source))
-        found[entry.target] = [
-            t.task_id for t in plugin.tasks(src, target.evaluation(entry.mode).params)
-        ]
+        found[entry.target] = [t.task_id for t in plugin.tasks(src)]
     return found
 
 
@@ -292,7 +290,7 @@ def cmd_build_check(args: argparse.Namespace, catalog: Catalog, paths: SuitePath
         raise RunError(f"{target.id} has no live runtime")
     src = fetch(target.source, paths.source_dir(target.source))
     plugin = REGISTRY.get(target.evaluations[0].key)
-    tasks = [t.subdir for t in plugin.tasks(src, {})] if plugin and plugin.tasks else [""]
+    tasks = [t.subdir for t in plugin.tasks(src)] if plugin and plugin.tasks else [""]
     if args.sample and len(tasks) > args.sample:
         tasks = sorted(random.Random(args.seed).sample(tasks, args.sample))
     args_for_build = {

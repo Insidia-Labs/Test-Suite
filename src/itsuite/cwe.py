@@ -42,12 +42,6 @@ CWE_CHILD_OF: dict[int, tuple[int, ...]] = {
 }
 
 
-def parse_cwe(text: str) -> int | None:
-    """Return the first CWE number in text, e.g. 'CWE-079' -> 79, 'external/cwe/cwe-89' -> 89."""
-    match = _CWE_RE.search(text)
-    return int(match.group(1)) if match else None
-
-
 def extract_cwes(values: Iterable[str]) -> tuple[int, ...]:
     """All CWE numbers in values, deduplicated, in first-seen order."""
     seen: list[int] = []

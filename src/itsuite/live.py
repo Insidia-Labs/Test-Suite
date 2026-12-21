@@ -10,7 +10,7 @@ from typing import Any
 import yaml
 
 from itsuite import apt_pin, docker_ops
-from itsuite.docker_ops import ComposeProject, DockerError, Runner
+from itsuite.docker_ops import ComposeProject, DockerError
 from itsuite.enums import TargetProtocol
 from itsuite.isolation import (
     EDGE_NETWORK,
@@ -22,7 +22,7 @@ from itsuite.isolation import (
     with_model_gateway,
 )
 from itsuite.models import Expose, Runtime, Variant
-from itsuite.runner import clean_env
+from itsuite.runner import Runner, clean_env
 
 SETUP_TIMEOUT = 600
 
@@ -34,7 +34,6 @@ class LiveTarget:
     root_url: str
     exposes: tuple[Expose, ...]
     host_ports: Mapping[Expose, int]
-    networks: tuple[str, ...]
     base_path: str
     scheme: TargetProtocol = TargetProtocol.HTTP
 
@@ -161,13 +160,10 @@ def start(
     except DockerError, IsolationError:
         docker_ops.compose_down(project, runner)
         raise
-    networks = tuple(target_networks(isolated, project.name))
     path = (
         "" if runtime.protocol == TargetProtocol.TCP else runtime.base_path
     )  # tcp:// URLs have no path
-    return LiveTarget(
-        project, base_url, root_url, exposes, host_ports, networks, path, runtime.protocol
-    )
+    return LiveTarget(project, base_url, root_url, exposes, host_ports, path, runtime.protocol)
 
 
 def _wait_ready(runtime: Runtime, port: int) -> tuple[str, str]:

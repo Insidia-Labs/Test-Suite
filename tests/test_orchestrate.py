@@ -57,9 +57,7 @@ results = [{"ruleId": "r", "properties": {"tags": [cwe]},
 def _tool(root: Path, mode: Mode, script: str, args: str) -> ToolSpec:
     write(root, f"adapters/fake/{mode.value}.py", script)
     command = f"{sys.executable} {{adapter_dir}}/{mode.value}.py {args} {{out_dir}}"
-    return ToolSpec(
-        "fake", "Fake", "baseline", "1", "s", "MIT", {mode: ToolMode(command, OutputFormat.SARIF)}
-    )
+    return ToolSpec("fake", "Fake", "1", "s", "MIT", {mode: ToolMode(command, OutputFormat.SARIF)})
 
 
 def _castle_target() -> TargetSpec:
@@ -78,7 +76,6 @@ def _castle_target() -> TargetSpec:
         "MIT",
         "",
         Contamination.LOW,
-        "x",
         (ev,),
         view=view,
     )
@@ -126,7 +123,7 @@ def test_prepare_refuses_bridge_and_missing_modes(suite: orchestrate.SuitePaths)
     tool = _tool(suite.root, Mode.SAST, "", "{source_dir}")
     with pytest.raises(orchestrate.RunError, match="import-upstream"):
         orchestrate.prepare(orchestrate.RunRequest(tool, bridged, Mode.SAST), suite, "")
-    no_mode = ToolSpec("fake", "F", "baseline", "1", "s", "MIT", {})
+    no_mode = ToolSpec("fake", "F", "1", "s", "MIT", {})
     with pytest.raises(orchestrate.RunError, match="no sast adapter"):
         orchestrate.prepare(orchestrate.RunRequest(no_mode, target, Mode.SAST), suite, "")
 
@@ -179,7 +176,6 @@ def _vampi_target(root: Path) -> TargetSpec:
         "MIT",
         "",
         Contamination.MEDIUM,
-        "x",
         (ev,),
         runtime=runtime,
     )
@@ -195,7 +191,6 @@ def _fake_live(calls: list[str]) -> Any:
             "http://127.0.0.1:9",
             (Expose("vampi", 5000),),
             {},
-            ("its-x_default",),
             "/",
         )
 
@@ -234,7 +229,7 @@ def test_container_argv_mounts_env_and_network(
 ) -> None:
     from itsuite import container
 
-    tool = ToolSpec("fake", "F", "baseline", "1", "s", "MIT", {}, image="img@sha256:" + "0" * 64)
+    tool = ToolSpec("fake", "F", "1", "s", "MIT", {}, image="img@sha256:" + "0" * 64)
     request = orchestrate.RunRequest(tool, _castle_target(), Mode.SAST, container=True)
     plan = orchestrate._container_plan(
         request, tmp_path, "/v", suite, "bridge", ("ITS_OUT_DIR", "KEY")
@@ -253,7 +248,7 @@ def test_container_argv_mounts_env_and_network(
     assert "--network" in argv and argv[argv.index("--network") + 1] == "bridge"
     assert "no-new-privileges" in argv and argv[-2:] == ["img@sha256:" + "0" * 64, "scan"]
     no_image = orchestrate.RunRequest(
-        ToolSpec("f", "F", "baseline", "1", "s", "MIT", {}),
+        ToolSpec("f", "F", "1", "s", "MIT", {}),
         _castle_target(),
         Mode.SAST,
         container=True,
@@ -270,7 +265,6 @@ def test_container_argv_mounts_env_and_network(
     docker_tool = ToolSpec(
         "zap",
         "Z",
-        "baseline",
         "1",
         "s",
         "MIT",
@@ -290,7 +284,6 @@ def test_container_reaches_live_target_only_through_the_gateway() -> None:
         "http://127.0.0.1:9",
         (Expose("web", 80),),
         {},
-        ("its-p_default",),
         "/app/",
     )
     network, url = orchestrate._container_target(target)
@@ -315,7 +308,7 @@ def test_variant_and_task_never_reach_the_tool(
 
 
 def test_run_id_is_safe() -> None:
-    tool = ToolSpec("fake", "F", "baseline", "1", "s", "MIT", {})
+    tool = ToolSpec("fake", "F", "1", "s", "MIT", {})
     name = orchestrate.run_id(orchestrate.RunRequest(tool, _castle_target(), Mode.SAST))
     assert "/" not in name and " " not in name
 
