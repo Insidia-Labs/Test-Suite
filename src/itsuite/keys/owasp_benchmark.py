@@ -6,8 +6,6 @@ finding's file path, URL or logical location, which is how the upstream scorecar
 assigns results too.
 """
 
-from __future__ import annotations
-
 import csv
 
 from itsuite.enums import MatchKind

@@ -1,7 +1,5 @@
 """Start and stop an isolated live target, and run its setup script."""
 
-from __future__ import annotations
-
 import shutil
 import subprocess
 from collections.abc import Mapping
@@ -104,16 +102,26 @@ def load_spec(runtime: Runtime, project_dir: Path, suite_root: Path) -> dict[str
 
 
 def build_only(
-    runtime: Runtime, project_dir: Path, suite_root: Path, work: Path, name: str,
-    build_args: Mapping[str, str], runner: Runner = subprocess.run,
-) -> tuple[bool, str]:  # fmt: skip
+    runtime: Runtime,
+    project_dir: Path,
+    suite_root: Path,
+    work: Path,
+    name: str,
+    build_args: Mapping[str, str],
+    runner: Runner = subprocess.run,
+) -> tuple[bool, str]:
     """Build a target's images the way a run would, without starting anything."""
     spec = isolate(load_spec(runtime, project_dir, suite_root), {}, None, build_args)
     work.mkdir(parents=True, exist_ok=True)
     project = ComposeProject(name, _write_isolated(spec, work), project_dir)
     try:
-        done = runner(project.argv("build"), capture_output=True, text=True, check=False,
-                      timeout=docker_ops.UP_TIMEOUT)  # fmt: skip
+        done = runner(
+            project.argv("build"),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=docker_ops.UP_TIMEOUT,
+        )
     except subprocess.TimeoutExpired:
         return False, "build timed out"
     tail = " | ".join((done.stderr or "").strip().splitlines()[-2:])
@@ -157,8 +165,9 @@ def start(
     path = (
         "" if runtime.protocol == TargetProtocol.TCP else runtime.base_path
     )  # tcp:// URLs have no path
-    return LiveTarget(project, base_url, root_url, exposes, host_ports, networks, path,
-                      runtime.protocol)  # fmt: skip
+    return LiveTarget(
+        project, base_url, root_url, exposes, host_ports, networks, path, runtime.protocol
+    )
 
 
 def _wait_ready(runtime: Runtime, port: int) -> tuple[str, str]:
@@ -207,10 +216,14 @@ def endpoints(target: LiveTarget, container: bool) -> dict[str, str]:
     """Every exposed port's URL, for targets with more than one (one MCP server per port)."""
     scheme, path = target.scheme, target.base_path
     if container:
-        return {f"{e.service}:{e.port}": f"{scheme}://{gateway_name(e)}:{e.port}{path}"
-                for e in target.exposes}  # fmt: skip
-    return {f"{e.service}:{e.port}": f"{scheme}://127.0.0.1:{target.host_ports[e]}{path}"
-            for e in target.exposes}  # fmt: skip
+        return {
+            f"{e.service}:{e.port}": f"{scheme}://{gateway_name(e)}:{e.port}{path}"
+            for e in target.exposes
+        }
+    return {
+        f"{e.service}:{e.port}": f"{scheme}://127.0.0.1:{target.host_ports[e]}{path}"
+        for e in target.exposes
+    }
 
 
 def stop(target: LiveTarget, runner: Runner = subprocess.run) -> None:

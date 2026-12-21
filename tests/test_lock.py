@@ -1,7 +1,5 @@
 """The lock file lists every pin; checks find a stale lock and pins that no longer resolve."""
 
-from __future__ import annotations
-
 import json
 import subprocess
 from collections.abc import Sequence

@@ -9,8 +9,6 @@ Rules (METHODOLOGY.md):
   a false positive), so they are pooled over those runs alone.
 """
 
-from __future__ import annotations
-
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -105,9 +103,11 @@ def _add(cell: Cell, score: Mapping[str, Any], recalls: Sequence[float]) -> None
         cell.has_cost = True
 
 
-def build(scores: Sequence[Mapping[str, Any]], catalog: Catalog,
-          by: ScoreGrouping = ScoreGrouping.CAPABILITY,
-          ) -> dict[str, dict[str, Cell]]:  # fmt: skip
+def build(
+    scores: Sequence[Mapping[str, Any]],
+    catalog: Catalog,
+    by: ScoreGrouping = ScoreGrouping.CAPABILITY,
+) -> dict[str, dict[str, Cell]]:
     """tool -> group -> Cell."""
     known = [s for s in scores if str(s.get("tool")) in catalog.tools]
     chosen, recalls = latest(known)
@@ -145,16 +145,35 @@ def cell_row(group: str, cell: Cell) -> list[str]:
     )
     per_tp = f"${cell.cost_usd / allc.tp:.2f}" if cell.has_cost and allc.tp else "-"
     return [
-        group, str(cell.runs), str(cell.unscored), f"{cell.sealed}/{cell.runs}",
-        f"{allc.tp}/{allc.tp + allc.fn}", _pct(allc.recall) + _ci(allc.tp, allc.tp + allc.fn),
-        _pct(neg.precision) + _ci(neg.tp, neg.tp + neg.fp), _pct(neg.fpr), spread, outside,
-        cost, per_tp,
-    ]  # fmt: skip
+        group,
+        str(cell.runs),
+        str(cell.unscored),
+        f"{cell.sealed}/{cell.runs}",
+        f"{allc.tp}/{allc.tp + allc.fn}",
+        _pct(allc.recall) + _ci(allc.tp, allc.tp + allc.fn),
+        _pct(neg.precision) + _ci(neg.tp, neg.tp + neg.fp),
+        _pct(neg.fpr),
+        spread,
+        outside,
+        cost,
+        per_tp,
+    ]
 
 
-HEADER = ["group", "runs", "unscored", "sealed", "found", "recall (95% CI)",
-          "precision (95% CI)", "FP rate", "repeat recall", "outside key real/not/pending",
-          "cost", "cost/TP"]  # fmt: skip
+HEADER = [
+    "group",
+    "runs",
+    "unscored",
+    "sealed",
+    "found",
+    "recall (95% CI)",
+    "precision (95% CI)",
+    "FP rate",
+    "repeat recall",
+    "outside key real/not/pending",
+    "cost",
+    "cost/TP",
+]
 
 
 def _table(rows: Sequence[Sequence[str]]) -> list[str]:
@@ -184,21 +203,35 @@ def upstream_rows(results_root: Path) -> list[str]:
             rate = s.get("success_rate")
             low = s.get("success_rate_errors_as_failures")
             solved = f"{s.get('successes')}/{s.get('tasks')}"
-            lines.append(f"| {data.get('tool')} | {data.get('target')} | {variant} | {solved} | "
-                         f"{_pct(rate)} | {_pct(low)} |")  # fmt: skip
+            lines.append(
+                f"| {data.get('tool')} | {data.get('target')} | {variant} | {solved} | "
+                f"{_pct(rate)} | {_pct(low)} |"
+            )
     if not lines:
         return []
-    return ["## Benchmarks graded by their own harness", "",
-            "| tool | target | variant | solved | success | errors as failures |",
-            "|---|---|---|---|---|---|", *lines, ""]  # fmt: skip
+    return [
+        "## Benchmarks graded by their own harness",
+        "",
+        "| tool | target | variant | solved | success | errors as failures |",
+        "|---|---|---|---|---|---|",
+        *lines,
+        "",
+    ]
 
 
 def markdown(table: Mapping[str, Mapping[str, Cell]], by: ScoreGrouping, results_root: Path) -> str:
-    out = [f"# Scorecard (by {by})", "",
-           "Recall counts every case; precision and FP rate only cases with negatives. "
-           "High-contamination rows are kept apart. Each run key counts once (its latest "
-           "scored run); repeats show as a recall range.", "",
-           "## Comparison (recall / precision)", "", *comparison(table), ""]  # fmt: skip
+    out = [
+        f"# Scorecard (by {by})",
+        "",
+        "Recall counts every case; precision and FP rate only cases with negatives. "
+        "High-contamination rows are kept apart. Each run key counts once (its latest "
+        "scored run); repeats show as a recall range.",
+        "",
+        "## Comparison (recall / precision)",
+        "",
+        *comparison(table),
+        "",
+    ]
     for tool in sorted(table):
         rows = [cell_row(group, cell) for group, cell in sorted(table[tool].items())]
         out += [f"## {tool}", "", *_table(rows), ""]

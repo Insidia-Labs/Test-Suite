@@ -1,7 +1,5 @@
 """Whole runs with a fake tool. Fetching and Docker are replaced, everything else is real."""
 
-from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path

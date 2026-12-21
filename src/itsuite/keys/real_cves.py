@@ -15,8 +15,6 @@ A finding elsewhere in a fixed file is left unmatched (adjudication), not counte
 against the tool.
 """
 
-from __future__ import annotations
-
 import csv
 import json
 import re
@@ -100,8 +98,9 @@ def relocate(loc: Location, method: str, checkout: Path | None) -> Location:
     path = checkout / loc.path
     if not path.is_file():
         return loc
-    found = _declaration_lines(path.read_text(encoding="utf-8", errors="replace").splitlines(),
-                               method)  # fmt: skip
+    found = _declaration_lines(
+        path.read_text(encoding="utf-8", errors="replace").splitlines(), method
+    )
     if not found:
         return loc
     start = min(found, key=lambda n: abs(n - (loc.start_line or 0)))

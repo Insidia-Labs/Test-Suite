@@ -6,8 +6,6 @@ line is scored are skipped; anything else (crashed, unscored, never started) run
 again. Runs that raise before the tool starts are recorded too, with the reason.
 """
 
-from __future__ import annotations
-
 import fcntl
 import json
 import threading
@@ -56,10 +54,13 @@ class Ledger:
         return last
 
     def record(self, item: PlanItem, outcome: Mapping[str, Any]) -> None:
-        line = json.dumps({
-            "item": item.item_id, "at": datetime.now(UTC).isoformat(timespec="seconds"),
-            **outcome,
-        })  # fmt: skip
+        line = json.dumps(
+            {
+                "item": item.item_id,
+                "at": datetime.now(UTC).isoformat(timespec="seconds"),
+                **outcome,
+            }
+        )
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._lock, self.path.open("a", encoding="utf-8") as handle:
             fcntl.flock(handle, fcntl.LOCK_EX)
@@ -89,8 +90,13 @@ def _attempt(item: PlanItem, run_one: RunOne) -> dict[str, Any]:
     return {k: score.get(k) for k in ("run_id", "status", "scored", "reason")}
 
 
-def run(items: Sequence[PlanItem], run_one: RunOne, ledger: Ledger, jobs: int = 1,
-        report: Report | None = None) -> dict[str, int]:  # fmt: skip
+def run(
+    items: Sequence[PlanItem],
+    run_one: RunOne,
+    ledger: Ledger,
+    jobs: int = 1,
+    report: Report | None = None,
+) -> dict[str, int]:
     """Run every item (``jobs`` at a time); returns counts of scored and not scored."""
     counts = {"scored": 0, "not_scored": 0}
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:

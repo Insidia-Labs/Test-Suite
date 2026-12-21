@@ -11,8 +11,6 @@ their own block (real, not real, pending) and never change the upstream answer k
 numbers.
 """
 
-from __future__ import annotations
-
 import json
 import urllib.parse
 from collections.abc import Mapping, Sequence
@@ -64,13 +62,20 @@ def _decision(item: Mapping[str, Any], where: str) -> Decision:
     if not item.get("by") or not (item.get("path") or item.get("token")):
         raise AdjudicationError(f"{where}: needs by, and a path or a token")
     return Decision(
-        entry_id=str(item["id"]), variant=str(item.get("variant", ANY_VARIANT)),
-        task=str(item.get("task", "")), path=str(item.get("path", "")),
-        token=str(item.get("token", "")), start_line=item.get("start_line"),
-        end_line=item.get("end_line"), cwes=tuple(int(c) for c in item.get("cwes") or ()),
-        verdict=verdict, note=str(item.get("note", "")), by=str(item["by"]),
-        day=str(item.get("date", "")), from_run=str(item.get("from_run", "")),
-    )  # fmt: skip
+        entry_id=str(item["id"]),
+        variant=str(item.get("variant", ANY_VARIANT)),
+        task=str(item.get("task", "")),
+        path=str(item.get("path", "")),
+        token=str(item.get("token", "")),
+        start_line=item.get("start_line"),
+        end_line=item.get("end_line"),
+        cwes=tuple(int(c) for c in item.get("cwes") or ()),
+        verdict=verdict,
+        note=str(item.get("note", "")),
+        by=str(item["by"]),
+        day=str(item.get("date", "")),
+        from_run=str(item.get("from_run", "")),
+    )
 
 
 def load(root: Path, target: str) -> list[Decision]:
@@ -100,9 +105,13 @@ def _key(decisions: Sequence[Decision], match: MatchKind) -> AnswerKey:
 
 
 def classify(
-    decisions: Sequence[Decision], findings: Sequence[Finding], unmatched: Sequence[int],
-    match: MatchKind, paths: Sequence[str], params: MatchParams,
-) -> dict[str, int]:  # fmt: skip
+    decisions: Sequence[Decision],
+    findings: Sequence[Finding],
+    unmatched: Sequence[int],
+    match: MatchKind,
+    paths: Sequence[str],
+    params: MatchParams,
+) -> dict[str, int]:
     """Count the unmatched findings that land on a real or not-real decision."""
     pending = [
         replace(findings[i], path=paths[i]) if i < len(paths) else findings[i] for i in unmatched
@@ -113,8 +122,11 @@ def classify(
     result = match_findings(key, pending, params)
     real = {f for o in result.outcomes if o.positive for f in o.findings}
     not_real = {f for o in result.outcomes if not o.positive for f in o.findings} - real
-    return {"real": len(real), "not_real": len(not_real),
-            "pending": len(pending) - len(real) - len(not_real)}  # fmt: skip
+    return {
+        "real": len(real),
+        "not_real": len(not_real),
+        "pending": len(pending) - len(real) - len(not_real),
+    }
 
 
 def url_token(url: str) -> str:
@@ -122,27 +134,47 @@ def url_token(url: str) -> str:
     return urllib.parse.urlparse(url).path or "/"
 
 
-def entry_from(row: Mapping[str, Any], run: Mapping[str, Any], verdict: Verdict, note: str,
-               by: str, any_variant: bool, number: int) -> dict[str, Any]:  # fmt: skip
+def entry_from(
+    row: Mapping[str, Any],
+    run: Mapping[str, Any],
+    verdict: Verdict,
+    note: str,
+    by: str,
+    any_variant: bool,
+    number: int,
+) -> dict[str, Any]:
     live = bool(row.get("url")) and not row.get("source_path")
     entry: dict[str, Any] = {
         "id": f"{run['target']}-{number}",
         "variant": ANY_VARIANT if any_variant else run["variant"],
         "task": run.get("task") or "",
         "cwes": list(row.get("cwes") or []),
-        "verdict": verdict.value, "note": note, "by": by, "date": date.today().isoformat(),
+        "verdict": verdict.value,
+        "note": note,
+        "by": by,
+        "date": date.today().isoformat(),
         "from_run": run["run_id"],
-    }  # fmt: skip
+    }
     if live:
         entry["token"] = url_token(str(row["url"]))
     else:
-        entry.update(path=row.get("source_path") or row.get("path"),
-                     start_line=row.get("start_line"), end_line=row.get("end_line"))  # fmt: skip
+        entry.update(
+            path=row.get("source_path") or row.get("path"),
+            start_line=row.get("start_line"),
+            end_line=row.get("end_line"),
+        )
     return entry
 
 
-def mark(root: Path, run_dir: Path, indexes: Sequence[int], verdict: Verdict, note: str, by: str,
-         any_variant: bool = False) -> list[str]:  # fmt: skip
+def mark(
+    root: Path,
+    run_dir: Path,
+    indexes: Sequence[int],
+    verdict: Verdict,
+    note: str,
+    by: str,
+    any_variant: bool = False,
+) -> list[str]:
     """Record a decision for each listed unmatched finding of a run; returns new ids."""
     if not by.strip():
         raise AdjudicationError("say who decided (--by)")
@@ -155,8 +187,10 @@ def mark(root: Path, run_dir: Path, indexes: Sequence[int], verdict: Verdict, no
     data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None
     data = data or {"target": run["target"], "entries": []}
     start = len(data["entries"]) + 1
-    new = [entry_from(rows[i], run, verdict, note, by, any_variant, start + n)
-           for n, i in enumerate(indexes)]  # fmt: skip
+    new = [
+        entry_from(rows[i], run, verdict, note, by, any_variant, start + n)
+        for n, i in enumerate(indexes)
+    ]
     data["entries"] += new
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")

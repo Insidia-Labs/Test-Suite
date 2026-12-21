@@ -1,7 +1,5 @@
 """The suite tools image for sealed runs."""
 
-from __future__ import annotations
-
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path

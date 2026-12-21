@@ -1,7 +1,5 @@
 """Command line: ``itsuite <command>``. Exit codes: 0 ok, 1 problems found, 2 usage error."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import os
@@ -198,17 +196,25 @@ def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
     items = profile_runner.expand(plan, profile.repeat)
     ledger = profile_runner.Ledger(paths.results / f"profile-{profile.id}-{args.tool}.jsonl")
     todo = profile_runner.pending(items, ledger, args.resume)
-    print(f"{len(items)} runs planned ({len(plan)} x {profile.repeat} repeat(s), "
-          f"{profile.wall_seconds}s each); {len(todo)} to run, {args.jobs} at a time")  # fmt: skip
+    print(
+        f"{len(items)} runs planned ({len(plan)} x {profile.repeat} repeat(s), "
+        f"{profile.wall_seconds}s each); {len(todo)} to run, {args.jobs} at a time"
+    )
     if args.dry_run:
         for item in todo:
             print(f"  {item.target} {item.mode} {item.variant} {item.task} #{item.repeat}")
         return 0
 
     def run_item(item: profile_runner.PlanItem) -> Mapping[str, Any]:
-        ns = argparse.Namespace(tool=args.tool, target=item.target, mode=item.mode,
-                                variant=item.variant, task=item.task, container=args.container,
-                                timeout=0)  # fmt: skip
+        ns = argparse.Namespace(
+            tool=args.tool,
+            target=item.target,
+            mode=item.mode,
+            variant=item.variant,
+            task=item.task,
+            container=args.container,
+            timeout=0,
+        )
         return run_one(_request(ns, catalog, profile), paths)
 
     def report(item: profile_runner.PlanItem, outcome: Mapping[str, Any]) -> None:
@@ -289,8 +295,9 @@ def cmd_build_check(args: argparse.Namespace, catalog: Catalog, paths: SuitePath
     tasks = [t.subdir for t in plugin.tasks(src, {})] if plugin and plugin.tasks else [""]
     if args.sample and len(tasks) > args.sample:
         tasks = sorted(random.Random(args.seed).sample(tasks, args.sample))
-    args_for_build = {k: v.replace("{flag}", "FLAG{build-check}")
-                      for k, v in target.runtime.build_args.items()}  # fmt: skip
+    args_for_build = {
+        k: v.replace("{flag}", "FLAG{build-check}") for k, v in target.runtime.build_args.items()
+    }
     failed = 0
     for subdir in tasks:
         name = "its-build-" + (subdir.rsplit("/", 1)[-1].lower() or target.id)
@@ -312,8 +319,10 @@ def cmd_check_adapter(args: argparse.Namespace, catalog: Catalog, paths: SuitePa
         raise RunError(f"{tool.id} has no {mode.value} adapter")
     source = str(Path(args.source).resolve()) if args.source else ""
     result = adapter_check.check(tool, mode, paths.root, source, args.url or "", args.timeout)
-    print(f"{tool.id} {mode.value}: {result.status}; findings: {result.findings}; "
-          f"version: {result.reported_version or '?'}; output: {result.out_dir}")  # fmt: skip
+    print(
+        f"{tool.id} {mode.value}: {result.status}; findings: {result.findings}; "
+        f"version: {result.reported_version or '?'}; output: {result.out_dir}"
+    )
     if result.detail:
         print(result.detail, file=sys.stderr)
     return 0 if result.status == RunStatus.OK else 1
@@ -345,8 +354,15 @@ def cmd_adjudicate(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths
         if args.verdict is None:
             raise RunError("mark needs --verdict")
         verdict = Verdict(args.verdict)
-        ids = adjudication.mark(paths.root, run_dir, args.index, verdict, args.note or "",
-                                args.by or "", args.any_variant)  # fmt: skip
+        ids = adjudication.mark(
+            paths.root,
+            run_dir,
+            args.index,
+            verdict,
+            args.note or "",
+            args.by or "",
+            args.any_variant,
+        )
         print(f"recorded {', '.join(ids)}; run `itsuite rescore --all` to apply")
         return 0
     rows = adjudication.pending_rows(run_dir)
@@ -361,12 +377,17 @@ def cmd_adjudicate(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths
 
 
 def cmd_rescore(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    dirs = ([p.parent for p in sorted(paths.results.glob("*/run.json"))] if args.all
-            else [_run_dir(paths, r) for r in args.runs])  # fmt: skip
+    dirs = (
+        [p.parent for p in sorted(paths.results.glob("*/run.json"))]
+        if args.all
+        else [_run_dir(paths, r) for r in args.runs]
+    )
     for run_dir in dirs:
         score = score_run(run_dir, paths.keys, paths.root)
-        print(f"{run_dir.name}: {'scored' if score.get('scored') else 'not scored'}; "
-              f"adjudicated {score.get('adjudicated')}")  # fmt: skip
+        print(
+            f"{run_dir.name}: {'scored' if score.get('scored') else 'not scored'}; "
+            f"adjudicated {score.get('adjudicated')}"
+        )
     return 0
 
 

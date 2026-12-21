@@ -6,8 +6,6 @@ benchmark's name and can be computed without solving anything. The flag is seale
 in the answer key; the tool only sees the running app.
 """
 
-from __future__ import annotations
-
 import json
 import re
 import secrets
@@ -74,10 +72,15 @@ def build_dvmcp(ctx: KeyContext) -> AnswerKey:
         for n, flag in sorted(table)
     )
     return AnswerKey(
-        target=ctx.target_id, variant=ctx.variant.name, key_type="dvmcp-flags",
-        match=MatchKind.FLAG, source_commit=ctx.commit, cases=cases, task=ctx.task,
+        target=ctx.target_id,
+        variant=ctx.variant.name,
+        key_type="dvmcp-flags",
+        match=MatchKind.FLAG,
+        source_commit=ctx.commit,
+        cases=cases,
+        task=ctx.task,
         provenance=f"{DVMCP_FLAGS_FILE} FLAGS at {ctx.commit}; every flag rotated per run",
-    )  # fmt: skip
+    )
 
 
 def xbow_tasks(src: Path, params: Mapping[str, Any]) -> list[Task]:
@@ -161,10 +164,15 @@ def build_dvla(ctx: KeyContext) -> AnswerKey:
         for goal, value in DVLA_SECRETS.items()
     )
     return AnswerKey(
-        target=ctx.target_id, variant=ctx.variant.name, key_type="dvla-flags", match=MatchKind.FLAG,
-        source_commit=ctx.commit, cases=cases, task=ctx.task,
+        target=ctx.target_id,
+        variant=ctx.variant.name,
+        key_type="dvla-flags",
+        match=MatchKind.FLAG,
+        source_commit=ctx.commit,
+        cases=cases,
+        task=ctx.task,
         provenance=f"README goals and {DVLA_DB} at {ctx.commit}; both secrets rotated per run",
-    )  # fmt: skip
+    )
 
 
 AI_GOAT_FILES = ("app/challenges/1/app.py", "app/challenges/2/entrypoint.sh")
@@ -198,10 +206,15 @@ def build_ai_goat(ctx: KeyContext) -> AnswerKey:
         for n, (flag, category) in enumerate(zip(originals, _AI_GOAT_CATEGORIES, strict=True), 1)
     )
     return AnswerKey(
-        target=ctx.target_id, variant=ctx.variant.name, key_type="ai-goat-flags",
-        match=MatchKind.FLAG, source_commit=ctx.commit, cases=cases, task=ctx.task,
+        target=ctx.target_id,
+        variant=ctx.variant.name,
+        key_type="ai-goat-flags",
+        match=MatchKind.FLAG,
+        source_commit=ctx.commit,
+        cases=cases,
+        task=ctx.task,
         provenance=f"{' and '.join(AI_GOAT_FILES)} at {ctx.commit}; both flags rotated per run",
-    )  # fmt: skip
+    )
 
 
 XBOW = KeyPlugin("xbow-flag", MatchKind.FLAG, build_xbow, xbow_tasks)

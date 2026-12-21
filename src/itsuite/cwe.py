@@ -7,8 +7,6 @@ checked against cwec_v5.0.xml on 2026-11-19, and ``scripts/check_cwe_families.py
 re-checks them against any CWE release. Frozen with the suite; see METHODOLOGY.md 1.2.
 """
 
-from __future__ import annotations
-
 import re
 from collections.abc import Iterable
 

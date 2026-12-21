@@ -1,7 +1,5 @@
 """A target's setup step: runs on a copy, must leave checkout files unchanged."""
 
-from __future__ import annotations
-
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path

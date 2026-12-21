@@ -1,7 +1,5 @@
 """Pinned tool installs, the install block in manifests, and adapter checks."""
 
-from __future__ import annotations
-
 import hashlib
 import io
 import subprocess
@@ -121,8 +119,9 @@ def test_pip_and_docker_installs(tmp_path: Path) -> None:
 
 def test_a_pip_tool_can_ask_for_its_own_python(tmp_path: Path) -> None:
     runner = Recorder()
-    spec = Install("pip", packages=("lynx @ git+https://x/lynx@abc",), binaries=("lynx",),
-                   python="3.14")  # fmt: skip
+    spec = Install(
+        "pip", packages=("lynx @ git+https://x/lynx@abc",), binaries=("lynx",), python="3.14"
+    )
     tools.install(_tool(spec), tmp_path, runner=runner)
     venv = runner.calls[0]
     assert venv[venv.index("--python") + 1] == "3.14"
@@ -130,8 +129,11 @@ def test_a_pip_tool_can_ask_for_its_own_python(tmp_path: Path) -> None:
 
 def test_pip_tools_default_to_the_suite_python(tmp_path: Path) -> None:
     runner = Recorder()
-    tools.install(_tool(Install("pip", packages=("bandit==1.9.4",), binaries=("bandit",))),
-                  tmp_path, runner=runner)  # fmt: skip
+    tools.install(
+        _tool(Install("pip", packages=("bandit==1.9.4",), binaries=("bandit",))),
+        tmp_path,
+        runner=runner,
+    )
     venv = runner.calls[0]
     assert venv[venv.index("--python") + 1] == tools.PIP_PYTHON
 

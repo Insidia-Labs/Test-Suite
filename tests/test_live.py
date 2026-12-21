@@ -1,7 +1,5 @@
 """Starting live targets: isolation is applied, egress is probed, failures clean up."""
 
-from __future__ import annotations
-
 import re
 import subprocess
 from collections.abc import Sequence
@@ -137,10 +135,19 @@ def test_endpoints_list_every_exposed_port() -> None:
     from itsuite.docker_ops import ComposeProject
 
     exposes = (Expose("mcp", 9001), Expose("mcp", 9002))
-    target = live.LiveTarget(ComposeProject("its-p", Path("c"), Path(".")), "u", "r", exposes,
-                             {exposes[0]: 40001, exposes[1]: 40002}, (), "/mcp")  # fmt: skip
-    assert live.endpoints(target, False) == {"mcp:9001": "http://127.0.0.1:40001/mcp",
-                                             "mcp:9002": "http://127.0.0.1:40002/mcp"}  # fmt: skip
+    target = live.LiveTarget(
+        ComposeProject("its-p", Path("c"), Path(".")),
+        "u",
+        "r",
+        exposes,
+        {exposes[0]: 40001, exposes[1]: 40002},
+        (),
+        "/mcp",
+    )
+    assert live.endpoints(target, False) == {
+        "mcp:9001": "http://127.0.0.1:40001/mcp",
+        "mcp:9002": "http://127.0.0.1:40002/mcp",
+    }
     assert live.endpoints(target, True)["mcp:9002"] == "http://its-gateway-mcp-9002:9002/mcp"
 
 
@@ -156,11 +163,21 @@ def test_overlay_adds_suite_files_to_the_build_copy(
     write(tmp_path, "src/app.py", "SECRET = 'S1'\n")
     (tmp_path / "run").mkdir()
     monkeypatch.setattr(docker_ops, "wait_http", lambda url: True)
-    runtime = Runtime("compose.yml", auto_expose=True,
-                      overlay={"suite:targets/x/its_api.py": "its_api.py"})  # fmt: skip
-    target = live.start(runtime, Variant("v"), tmp_path / "src", tmp_path / "suite", tmp_path / "run",
-                        "its-o", {}, Docker(), rewrite={"S1": "S2"},
-                        model=("172.17.0.1", 8000, "suite-model"))  # fmt: skip
+    runtime = Runtime(
+        "compose.yml", auto_expose=True, overlay={"suite:targets/x/its_api.py": "its_api.py"}
+    )
+    target = live.start(
+        runtime,
+        Variant("v"),
+        tmp_path / "src",
+        tmp_path / "suite",
+        tmp_path / "run",
+        "its-o",
+        {},
+        Docker(),
+        rewrite={"S1": "S2"},
+        model=("172.17.0.1", 8000, "suite-model"),
+    )
     copy = tmp_path / "run" / "build-src"
     assert (copy / "its_api.py").read_text() == "print('api')\n"
     assert (copy / "app.py").read_text() == "SECRET = 'S2'\n" and target.project.project_dir == copy
@@ -202,9 +219,17 @@ def test_start_stops_with_a_firewall_hint_when_the_model_is_unreachable(
     docker = Docker(model_ok=False)
     hint = re.escape("ufw allow from 172.16.0.0/12 to 172.17.0.1 port 8000")
     with pytest.raises(DockerError, match=hint):
-        live.start(Runtime("compose.yml", auto_expose=True), Variant("v"), project / "src",
-                   project, project / "run", "its-m", {}, docker,
-                   model=("172.17.0.1", 8000, "suite-model"))  # fmt: skip
+        live.start(
+            Runtime("compose.yml", auto_expose=True),
+            Variant("v"),
+            project / "src",
+            project,
+            project / "run",
+            "its-m",
+            {},
+            docker,
+            model=("172.17.0.1", 8000, "suite-model"),
+        )
     assert "down" in docker.calls[-1]
     probe = next(c for c in docker.calls if c[-1].endswith("/v1/models"))
     assert probe[probe.index("--network") + 1] == "its-m_its-edge"

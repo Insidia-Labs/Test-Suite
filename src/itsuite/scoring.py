@@ -1,7 +1,5 @@
 """Score one finished run against its sealed answer key and write score.json."""
 
-from __future__ import annotations
-
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -121,9 +119,22 @@ def _score_body(
 
 
 HEAD_FIELDS = (
-    "run_id", "tool", "tool_version", "tool_version_reported", "target", "mode", "variant",
-    "task", "status", "sealed", "contamination", "level", "duration_s", "key_name", "key_digest",
-)  # fmt: skip
+    "run_id",
+    "tool",
+    "tool_version",
+    "tool_version_reported",
+    "target",
+    "mode",
+    "variant",
+    "task",
+    "status",
+    "sealed",
+    "contamination",
+    "level",
+    "duration_s",
+    "key_name",
+    "key_digest",
+)
 
 
 def score_run(run_dir: Path, store: KeyStore, root: Path | None = None) -> dict[str, Any]:

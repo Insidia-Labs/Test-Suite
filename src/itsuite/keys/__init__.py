@@ -1,7 +1,5 @@
 """Answer-key plugins by key type. A target can only be ``native`` if its key is here."""
 
-from __future__ import annotations
-
 from itsuite.keys import (
     castle,
     creddata,

@@ -1,7 +1,5 @@
 """Load and validate the YAML catalog: targets, tools and profiles."""
 
-from __future__ import annotations
-
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -182,8 +180,13 @@ def parse_prepare(data: Mapping[str, Any] | None, ctx: str) -> Prepare | None:
     outputs = _strings(data, "outputs")
     if not outputs:
         raise CatalogError(f"{ctx}: prepare needs the outputs it creates")
-    return Prepare(image, str(_field(data, "command", ctx)), outputs,
-                   _strings(data, "cleanup"), bool(data.get("network", False)))  # fmt: skip
+    return Prepare(
+        image,
+        str(_field(data, "command", ctx)),
+        outputs,
+        _strings(data, "cleanup"),
+        bool(data.get("network", False)),
+    )
 
 
 def parse_target(data: Mapping[str, Any], ctx: str) -> TargetSpec:
@@ -227,11 +230,15 @@ def parse_install(data: Mapping[str, Any] | None, ctx: str) -> Install | None:
         return None
     kind = _enum(InstallKind, _field(data, "kind", ctx), ctx, "install kind")
     install = Install(
-        kind=kind, url=str(data.get("url", "")), sha256=str(data.get("sha256", "")),
-        binary=str(data.get("binary", "")), packages=_strings(data, "packages"),
-        binaries=_strings(data, "binaries"), image=str(data.get("image", "")),
+        kind=kind,
+        url=str(data.get("url", "")),
+        sha256=str(data.get("sha256", "")),
+        binary=str(data.get("binary", "")),
+        packages=_strings(data, "packages"),
+        binaries=_strings(data, "binaries"),
+        image=str(data.get("image", "")),
         python=str(data.get("python", "")),
-    )  # fmt: skip
+    )
     if kind in (InstallKind.ARCHIVE, InstallKind.BINARY):
         if not install.url.startswith("https://") or not SHA256_RE.match(install.sha256):
             raise CatalogError(f"{ctx}: {kind} installs need an https url and a sha256")
@@ -312,12 +319,17 @@ def parse_model(data: Mapping[str, Any], ctx: str) -> ModelSpec:
     if "==" not in package:
         raise CatalogError(f"{ctx}: server_package must be pinned (vllm==x.y.z)")
     return ModelSpec(
-        id=str(_field(data, "id", ctx)), name=str(_field(data, "name", ctx)),
-        license=str(_field(data, "license", ctx)), repo=str(_field(data, "repo", ctx)),
-        revision=revision, served_name=str(_field(data, "served_name", ctx)),
-        server_package=package, server_args=_strings(data, "server_args"),
-        port=int(data.get("port", 8000)), notes=str(data.get("notes", "")),
-    )  # fmt: skip
+        id=str(_field(data, "id", ctx)),
+        name=str(_field(data, "name", ctx)),
+        license=str(_field(data, "license", ctx)),
+        repo=str(_field(data, "repo", ctx)),
+        revision=revision,
+        served_name=str(_field(data, "served_name", ctx)),
+        server_package=package,
+        server_args=_strings(data, "server_args"),
+        port=int(data.get("port", 8000)),
+        notes=str(data.get("notes", "")),
+    )
 
 
 def _load_dir[E](folder: Path, parse: Callable[[Mapping[str, Any], str], E]) -> dict[str, E]:

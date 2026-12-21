@@ -1,7 +1,5 @@
 """Answer-key loaders, fed fixtures in each benchmark's own format."""
 
-from __future__ import annotations
-
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -402,10 +400,12 @@ def test_cwe_bench_relocates_methods_and_drops_tests(tmp_path: Path, ctx_for: Ct
 
 def test_two_evaluations_of_one_target_seal_separately(tmp_path: Path) -> None:
     store = KeyStore(tmp_path / "keys")
-    live = AnswerKey("js", "default", "juice-shop-challenges", "challenge", "c" * 40,
-                     (Case("a", True),))  # fmt: skip
-    source = AnswerKey("js", "default", "juice-shop-markers", "location", "c" * 40,
-                       (Case("b", True),))  # fmt: skip
+    live = AnswerKey(
+        "js", "default", "juice-shop-challenges", "challenge", "c" * 40, (Case("a", True),)
+    )
+    source = AnswerKey(
+        "js", "default", "juice-shop-markers", "location", "c" * 40, (Case("b", True),)
+    )
     a, b = store.seal(live), store.seal(source)
     assert store.load(a, live.name) == live and store.load(b, source.legacy_name) == source
 
@@ -421,8 +421,11 @@ def test_rotation_keeps_the_flag_format_and_is_fresh() -> None:
 
 
 def test_dvmcp_key_from_the_flags_table(tmp_path: Path, ctx_for: Ctx) -> None:
-    write(tmp_path, flags.DVMCP_FLAGS_FILE,
-          'FLAGS = {\n    1: "DVMCP{ch1_a}",\n    2: "DVMCP{ch2_b}",\n}\n')  # fmt: skip
+    write(
+        tmp_path,
+        flags.DVMCP_FLAGS_FILE,
+        'FLAGS = {\n    1: "DVMCP{ch1_a}",\n    2: "DVMCP{ch2_b}",\n}\n',
+    )
     originals = flags.dvmcp_originals(tmp_path)
     assert originals == ["DVMCP{ch1_a}", "DVMCP{ch2_b}"]
     rotated = flags.rotation(originals)

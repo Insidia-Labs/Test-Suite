@@ -7,8 +7,6 @@ missing from this table fails the build, so a DVWA update can't silently add
 unlabelled cases.
 """
 
-from __future__ import annotations
-
 from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Location
 

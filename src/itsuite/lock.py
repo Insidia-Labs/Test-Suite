@@ -10,8 +10,6 @@ force-pushed commit, a deleted release or image, a yanked package), and tells "g
 apart from "couldn't check".
 """
 
-from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -81,8 +79,10 @@ def _target_pins(target: TargetSpec, root: Path) -> list[Pin]:
         return pins
     if runtime.apt_snapshot:
         pins.append(Pin(PinKind.APT_SNAPSHOT, runtime.apt_snapshot, who))
-    pins += [Pin(PinKind.IMAGE, f"{image}@{digest}", who)
-             for image, digest in live.base_images(runtime, root).items()]  # fmt: skip
+    pins += [
+        Pin(PinKind.IMAGE, f"{image}@{digest}", who)
+        for image, digest in live.base_images(runtime, root).items()
+    ]
     if runtime.pip_constraints:
         path = root / runtime.pip_constraints.removeprefix("suite:")
         pins += [Pin(PinKind.PYPI, pin, who) for pin in apt_pin.read_pins(path)]
@@ -103,15 +103,20 @@ def _tool_pins(tool: ToolSpec) -> list[Pin]:
     pins = []
     for package in install.packages:
         git = _GIT_PACKAGE.search(package)
-        pins.append(Pin(PinKind.GIT, f"{git['url']}@{git['commit']}", who) if git else
-                    Pin(PinKind.PYPI, package, who))  # fmt: skip
+        pins.append(
+            Pin(PinKind.GIT, f"{git['url']}@{git['commit']}", who)
+            if git
+            else Pin(PinKind.PYPI, package, who)
+        )
     return pins
 
 
 def _model_pins(model: ModelSpec) -> list[Pin]:
     who = f"model {model.id}"
-    return [Pin(PinKind.HF_MODEL, f"{model.repo}@{model.revision}", who),
-            Pin(PinKind.PYPI, model.server_package, who)]  # fmt: skip
+    return [
+        Pin(PinKind.HF_MODEL, f"{model.repo}@{model.revision}", who),
+        Pin(PinKind.PYPI, model.server_package, who),
+    ]
 
 
 _IMAGE_REF = re.compile(r"[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}")
@@ -151,8 +156,7 @@ def write(root: Path, pins: Iterable[Pin]) -> str:
     digest = hashlib.sha256("\n".join(rows).encode("utf-8")).hexdigest()
     body = ",\n  ".join(rows)
     note = "Written by itsuite lock. Do not edit; change the pins at their source."
-    text = (f'{{\n "note": "{note}",\n "digest": "{digest}",\n'
-            f' "pins": [\n  {body}\n ]\n}}\n')  # fmt: skip
+    text = f'{{\n "note": "{note}",\n "digest": "{digest}",\n "pins": [\n  {body}\n ]\n}}\n'
     (root / LOCK_FILE).write_text(text, encoding="utf-8")
     return digest
 
@@ -207,8 +211,13 @@ def check_apt_snapshot(pin: Pin) -> tuple[PinStatus, str]:
     return _from_status(http_status(f"http://snapshot.debian.org/archive/debian/{pin.ref}/"))
 
 
-_GIT_GONE = ("not our ref", "couldn't find remote ref", "repository not found",
-             "could not read username", "not found")  # fmt: skip
+_GIT_GONE = (
+    "not our ref",
+    "couldn't find remote ref",
+    "repository not found",
+    "could not read username",
+    "not found",
+)
 
 
 def check_git(pin: Pin, runner: Runner = subprocess.run) -> tuple[PinStatus, str]:
@@ -228,8 +237,13 @@ def check_git(pin: Pin, runner: Runner = subprocess.run) -> tuple[PinStatus, str
 
 
 def check_image(pin: Pin, runner: Runner = subprocess.run) -> tuple[PinStatus, str]:
-    done = runner(["docker", "buildx", "imagetools", "inspect", pin.ref],
-                  capture_output=True, text=True, check=False, timeout=120)  # fmt: skip
+    done = runner(
+        ["docker", "buildx", "imagetools", "inspect", pin.ref],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
     if done.returncode == 0:
         return PinStatus.OK, ""
     lines = (done.stderr or "").strip().splitlines()
@@ -240,10 +254,13 @@ def check_image(pin: Pin, runner: Runner = subprocess.run) -> tuple[PinStatus, s
 
 Checker = Callable[[Pin], tuple[PinStatus, str]]
 CHECKERS: Mapping[PinKind, Checker] = {
-    PinKind.GIT: check_git, PinKind.ARCHIVE: check_archive, PinKind.IMAGE: check_image,
-    PinKind.PYPI: check_pypi, PinKind.HF_MODEL: check_hf_model,
+    PinKind.GIT: check_git,
+    PinKind.ARCHIVE: check_archive,
+    PinKind.IMAGE: check_image,
+    PinKind.PYPI: check_pypi,
+    PinKind.HF_MODEL: check_hf_model,
     PinKind.APT_SNAPSHOT: check_apt_snapshot,
-}  # fmt: skip
+}
 
 
 def check_online(
@@ -264,6 +281,9 @@ def check_online(
     firsts = [group[0] for group in groups.values()]
     with ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(one, firsts))
-    return [Problem(pin, status, detail)
-            for group, (status, detail) in zip(groups.values(), results, strict=True)
-            if status != PinStatus.OK for pin in group]  # fmt: skip
+    return [
+        Problem(pin, status, detail)
+        for group, (status, detail) in zip(groups.values(), results, strict=True)
+        if status != PinStatus.OK
+        for pin in group
+    ]

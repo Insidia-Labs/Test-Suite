@@ -1,8 +1,6 @@
 """One run end to end: fetch, seal the key, build the view, start the target, run the
 tool, stop the target, record what happened, score it."""
 
-from __future__ import annotations
-
 import json
 import os
 import re
@@ -281,8 +279,17 @@ def _start_live(
     name = "its-" + re.sub(r"[^a-z0-9]+", "-", run_dir.name.lower())[-40:].strip("-")
     variant = prep.evaluation.variant(request.variant)
     private = paths.private(run_dir.name)
-    target = live.start(runtime, variant, project_dir, paths.root, private, name, build_args,
-                        rewrite=prep.rotation or None, model=_model(runtime, paths))  # fmt: skip
+    target = live.start(
+        runtime,
+        variant,
+        project_dir,
+        paths.root,
+        private,
+        name,
+        build_args,
+        rewrite=prep.rotation or None,
+        model=_model(runtime, paths),
+    )
     if len(target.exposes) > 1:
         listed = live.endpoints(target, request.container)
         (run_dir / "input" / "endpoints.json").write_text(json.dumps(listed, indent=1))
@@ -323,8 +330,14 @@ def _execute_tool(
         sorted(n for n in env if n.startswith("ITS_") or n in request.tool.env_passthrough)
     )
     plan = _container_plan(request, run_dir, view_dir, paths, network, names)
-    return execute(container.argv(command, plan), run_dir / "out", env, request.wall_seconds,
-                   run_dir, on_timeout=lambda: container.kill(plan.name))  # fmt: skip
+    return execute(
+        container.argv(command, plan),
+        run_dir / "out",
+        env,
+        request.wall_seconds,
+        run_dir,
+        on_timeout=lambda: container.kill(plan.name),
+    )
 
 
 def _reported_version(run_dir: Path) -> str:

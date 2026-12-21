@@ -6,8 +6,6 @@ versions; Docker images are pulled by digest. Adapters find the tools because th
 runner puts ``.cache/tools/bin`` first on ``PATH``.
 """
 
-from __future__ import annotations
-
 import os
 import shutil
 import subprocess
@@ -90,8 +88,11 @@ def _install_pip(tool: ToolSpec, spec: Install, paths: ToolPaths, runner: Runner
         version = spec.python or PIP_PYTHON
         _run(["uv", "venv", "-q", "--python", version, str(venv)], runner, f"{tool.id} venv")
     python = str(venv / "bin" / "python")
-    _run(["uv", "pip", "install", "-q", "--python", python, *spec.packages], runner,
-         f"{tool.id} pip install")  # fmt: skip
+    _run(
+        ["uv", "pip", "install", "-q", "--python", python, *spec.packages],
+        runner,
+        f"{tool.id} pip install",
+    )
     paths.bin.mkdir(parents=True, exist_ok=True)
     for name in spec.binaries:
         link = paths.bin / name

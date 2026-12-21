@@ -1,7 +1,5 @@
 """Fetch a target at its pinned commit (or archive digest) and refuse anything else."""
 
-from __future__ import annotations
-
 import hashlib
 import os
 import shutil

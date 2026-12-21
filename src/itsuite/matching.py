@@ -11,8 +11,6 @@ Location keys match a finding in the same file whose lines overlap the case's li
 In both, the finding's CWEs must also fit the case's CWEs under the run's CWE mode.
 """
 
-from __future__ import annotations
-
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -132,10 +130,10 @@ def line_distance(loc: Location, finding: Finding, tolerance: int) -> int | None
 
 def location_distance(case: Case, finding: Finding, path: str, tolerance: int) -> int | None:
     distances = [
-        d for loc in case.locations
-        if same_file(loc.path, path)
-        and (d := line_distance(loc, finding, tolerance)) is not None
-    ]  # fmt: skip
+        d
+        for loc in case.locations
+        if same_file(loc.path, path) and (d := line_distance(loc, finding, tolerance)) is not None
+    ]
     return min(distances) if distances else None
 
 

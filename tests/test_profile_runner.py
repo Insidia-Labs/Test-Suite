@@ -1,7 +1,5 @@
 """Parallel, resumable profile runs and the locks they rely on."""
 
-from __future__ import annotations
-
 import threading
 from collections.abc import Mapping
 from pathlib import Path
@@ -33,8 +31,9 @@ def test_run_records_every_outcome_and_resume_skips_scored(tmp_path: Path) -> No
         return {"run_id": f"r-{item.variant}", "status": "ok", "scored": item.target != "castle"}
 
     seen: list[str] = []
-    counts = profile_runner.run(items, run_one, ledger, jobs=3,
-                                report=lambda item, out: seen.append(item.item_id))  # fmt: skip
+    counts = profile_runner.run(
+        items, run_one, ledger, jobs=3, report=lambda item, out: seen.append(item.item_id)
+    )
     assert counts == {"scored": 1, "not_scored": 2} and len(seen) == 3
     entries = ledger.entries()
     assert entries["dvwa|dast|impossible||1"]["status"] == "harness-error"

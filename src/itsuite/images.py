@@ -7,8 +7,6 @@ themselves (ZAP) are left out: a sealed container has no Docker socket. The imag
 is a hash of everything that went into it, so a pin change gives a new image.
 """
 
-from __future__ import annotations
-
 import hashlib
 import shlex
 import shutil
@@ -83,8 +81,13 @@ def context_tag(context: Path) -> str:
 def build(tools: Sequence[ToolSpec], cache: Path, runner: Runner = subprocess.run) -> str:
     context = build_context(tools, cache, cache / "tools" / "image-context")
     tag = context_tag(context)
-    done = runner(["docker", "build", "-q", "-t", tag, str(context)], capture_output=True,
-                  text=True, check=False, timeout=3600)  # fmt: skip
+    done = runner(
+        ["docker", "build", "-q", "-t", tag, str(context)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=3600,
+    )
     if done.returncode != 0:
         tail = " | ".join((done.stderr or "").strip().splitlines()[-4:])
         raise ToolInstallError(f"image build failed: {tail}")

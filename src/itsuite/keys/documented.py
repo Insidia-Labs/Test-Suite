@@ -15,8 +15,6 @@ item can only be a clean control when upstream's own switch turns it off
         evidence: models/user_model.py `if vuln:  # SQLi Injection`
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import Any
 

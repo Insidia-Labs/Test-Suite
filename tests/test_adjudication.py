@@ -1,7 +1,5 @@
 """Deciding findings outside the answer key, and applying decisions to every tool."""
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 
@@ -16,8 +14,11 @@ from itsuite.matching import MatchParams
 
 def _run(root: Path, rows: list[dict[str, object]], variant: str = "low") -> Path:
     run_dir = root / "results" / "r1"
-    write(run_dir, "run.json", json.dumps({"run_id": "r1", "target": "dvwa", "variant": variant,
-                                           "task": ""}))  # fmt: skip
+    write(
+        run_dir,
+        "run.json",
+        json.dumps({"run_id": "r1", "target": "dvwa", "variant": variant, "task": ""}),
+    )
     write(run_dir, "adjudication.jsonl", "\n".join(json.dumps(r) for r in rows) + "\n")
     return run_dir
 
@@ -71,15 +72,18 @@ def test_classify_applies_decisions_to_any_tools_findings(tmp_path: Path) -> Non
     adjudication.mark(tmp_path, run_dir, [3], Verdict.REAL, "", "rushi", True)
     adjudication.mark(tmp_path, run_dir, [7], Verdict.NOT_REAL, "", "rushi", True)
     decisions = adjudication.applicable(adjudication.load(tmp_path, "dvwa"), "impossible", "")
-    other_tool = [Finding("creds", (798,), url="http://127.0.0.1:5/index.php?x=1"),
-                  Finding("hdr", (693,), url="http://127.0.0.1:5/index.php")]  # fmt: skip
+    other_tool = [
+        Finding("creds", (798,), url="http://127.0.0.1:5/index.php?x=1"),
+        Finding("hdr", (693,), url="http://127.0.0.1:5/index.php"),
+    ]
     counts = adjudication.classify(
         decisions, other_tool, [0, 1], MatchKind.TOKEN, ["", ""], MatchParams()
     )
     assert counts == {"real": 1, "not_real": 0, "pending": 1}  # CWE must still fit
     source = [Finding("s", (89,), "/other/view/src/db.php", 13, 13)]
-    counts = adjudication.classify(decisions, source, [0], MatchKind.LOCATION, ["src/db.php"],
-                                   MatchParams("family", 1))  # fmt: skip
+    counts = adjudication.classify(
+        decisions, source, [0], MatchKind.LOCATION, ["src/db.php"], MatchParams("family", 1)
+    )
     assert counts == {"real": 0, "not_real": 1, "pending": 0}
     assert adjudication.classify([], source, [0], MatchKind.LOCATION, [""], MatchParams()) == {
         "real": 0,

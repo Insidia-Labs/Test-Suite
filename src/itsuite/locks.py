@@ -1,7 +1,5 @@
 """Locks shared by parallel runs (threads in one process, and separate processes)."""
 
-from __future__ import annotations
-
 import fcntl
 import threading
 from collections.abc import Iterator

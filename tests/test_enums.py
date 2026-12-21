@@ -1,7 +1,5 @@
 """Enums: one home for every closed vocabulary, with the same strings on disk as before."""
 
-from __future__ import annotations
-
 import enum
 import importlib
 import inspect
@@ -21,8 +19,16 @@ from itsuite.keys.base import AnswerKey, Case, Location, digest
         (
             enums.RunStatus,
             {
-                "ok", "no-output", "error", "timeout", "tool-missing", "target-error",
-                "setup-error", "harness-error", "key-error", "unreadable-output",
+                "ok",
+                "no-output",
+                "error",
+                "timeout",
+                "tool-missing",
+                "target-error",
+                "setup-error",
+                "harness-error",
+                "key-error",
+                "unreadable-output",
             },
         ),
         (enums.MatchKind, {"token", "location", "flag", "challenge"}),
@@ -38,7 +44,7 @@ from itsuite.keys.base import AnswerKey, Case, Location, digest
         (enums.PinKind, {"git", "archive", "image", "pypi", "apt-snapshot", "hf-model"}),
         (enums.PinStatus, {"ok", "missing", "error"}),
     ],
-)  # fmt: skip
+)
 def test_enum_values_are_the_strings_manifests_and_records_use(
     kind: type[enum.StrEnum], values: set[str]
 ) -> None:

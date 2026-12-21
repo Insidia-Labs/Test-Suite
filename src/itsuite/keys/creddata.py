@@ -5,8 +5,6 @@ credential) or ``F`` (looks like one but isn't). Other values are skipped. The
 files themselves come from CredData's own ``download_data.py`` (see the manifest).
 """
 
-from __future__ import annotations
-
 import csv
 
 from itsuite.enums import MatchKind

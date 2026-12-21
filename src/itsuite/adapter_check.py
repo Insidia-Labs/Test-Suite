@@ -4,8 +4,6 @@ Nothing is scored. This is what ``verified: true`` in a tool manifest means: the
 adapter ran end to end with the pinned tool and wrote output the scorer can read.
 """
 
-from __future__ import annotations
-
 import os
 import secrets
 import shutil
@@ -43,8 +41,9 @@ def _read_version(out_dir: Path) -> str:
     return path.read_text(encoding="utf-8").splitlines()[0][:200] if path.exists() else ""
 
 
-def check(tool: ToolSpec, mode: Mode, root: Path, source: str = "", url: str = "",
-          timeout_s: int = 1800) -> CheckResult:  # fmt: skip
+def check(
+    tool: ToolSpec, mode: Mode, root: Path, source: str = "", url: str = "", timeout_s: int = 1800
+) -> CheckResult:
     tool_mode = tool.modes[mode]
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     work = root / ".cache" / "checks" / f"{stamp}-{tool.id}-{mode.value}-{secrets.token_hex(3)}"
@@ -52,9 +51,12 @@ def check(tool: ToolSpec, mode: Mode, root: Path, source: str = "", url: str = "
     out_dir.mkdir(parents=True)
     input_dir.mkdir()
     values = {
-        "target_url": url, "source_dir": source, "out_dir": str(out_dir),
-        "input_dir": str(input_dir), "adapter_dir": str(root / "adapters" / tool.id),
-    }  # fmt: skip
+        "target_url": url,
+        "source_dir": source,
+        "out_dir": str(out_dir),
+        "input_dir": str(input_dir),
+        "adapter_dir": str(root / "adapters" / tool.id),
+    }
     env = tool_env(tool, root / ".cache", {f"ITS_{k.upper()}": v for k, v in values.items()})
     result = execute(render_command(tool_mode.command, values), out_dir, env, timeout_s, work)
     output = out_dir / tool_mode.output_file if tool_mode.output in SCORED_FORMATS else None

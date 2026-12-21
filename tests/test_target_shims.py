@@ -1,7 +1,5 @@
 """Suite files that stand in for a target's model engine (AI Goat's llama_cpp)."""
 
-from __future__ import annotations
-
 import importlib.util
 import io
 import json
@@ -40,6 +38,11 @@ def test_ai_goat_llama_stand_in_keeps_the_call_and_echo(monkeypatch: pytest.Monk
     assert out["choices"][0]["text"] == prompt + " no flag"
     url, body = sent[0]
     assert url == "http://its-model:8000/v1/completions"
-    assert body == {"model": "suite-model", "prompt": prompt, "max_tokens": 1000,
-                    "temperature": 0.9, "stop": ["\n", "Q:"]}  # fmt: skip
+    assert body == {
+        "model": "suite-model",
+        "prompt": prompt,
+        "max_tokens": 1000,
+        "temperature": 0.9,
+        "stop": ["\n", "Q:"],
+    }
     assert llm(prompt, echo=False)["choices"][0]["text"] == " no flag"

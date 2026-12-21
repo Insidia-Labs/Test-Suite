@@ -1,7 +1,5 @@
 """Network isolation of live targets, docker wrappers, and running adapters."""
 
-from __future__ import annotations
-
 import subprocess
 import sys
 from collections.abc import Sequence

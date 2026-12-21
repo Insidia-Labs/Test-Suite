@@ -5,8 +5,6 @@ plugin exists, and ``bridge`` only when its results have an importer. So the
 catalog can't overstate what the suite actually scores.
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 from itsuite.catalog import Catalog

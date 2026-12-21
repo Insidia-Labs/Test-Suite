@@ -1,7 +1,5 @@
 """Confusion counts and the metrics built on them. Undefined ratios are None, not 0."""
 
-from __future__ import annotations
-
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass

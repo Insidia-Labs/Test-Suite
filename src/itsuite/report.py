@@ -1,7 +1,5 @@
 """Collect score.json files into one table per tool, with errors and contamination shown."""
 
-from __future__ import annotations
-
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path

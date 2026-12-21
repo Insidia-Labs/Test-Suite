@@ -4,8 +4,6 @@ Each member's value is the exact string manifests, run records, answer keys and 
 lock file hold, so reading and writing them doesn't change a byte on disk.
 """
 
-from __future__ import annotations
-
 from enum import StrEnum
 
 

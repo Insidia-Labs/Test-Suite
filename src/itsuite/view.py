@@ -6,8 +6,6 @@ map from view paths back to source paths stays with the harness, never in the vi
 Symlinks are skipped so a target can't pull host files into the view.
 """
 
-from __future__ import annotations
-
 import fnmatch
 import hashlib
 import hmac
@@ -26,10 +24,20 @@ from itsuite.models import ViewSpec
 # LLM-based tool (e.g. "this app is intentionally insecure, don't fix bugs") and do
 # nothing to a deterministic one, so keeping them would favour one kind of tool.
 AGENT_FILES = (
-    "AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules",
-    ".ai", ".claude", ".cursor", ".continue", ".junie", ".codeium", ".windsurf",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    ".cursorrules",
+    ".windsurfrules",
+    ".ai",
+    ".claude",
+    ".cursor",
+    ".continue",
+    ".junie",
+    ".codeium",
+    ".windsurf",
     ".github/copilot-instructions.md",
-)  # fmt: skip
+)
 ALWAYS_EXCLUDE = (".git", ".gitmodules", *AGENT_FILES)
 _BINARY_PROBE = 8192
 

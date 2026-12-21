@@ -9,8 +9,6 @@
   app's ``/api/Challenges`` endpoint before and after.
 """
 
-from __future__ import annotations
-
 import json
 import re
 import urllib.request

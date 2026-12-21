@@ -1,7 +1,5 @@
 """The tool's view of the source, and pinned fetching."""
 
-from __future__ import annotations
-
 import io
 import subprocess
 import zipfile

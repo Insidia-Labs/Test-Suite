@@ -5,8 +5,6 @@ output), ``error`` (non-zero exit), ``timeout``, ``tool-missing``. Only ``ok`` r
 are scored; a crashed run is never read as "found nothing".
 """
 
-from __future__ import annotations
-
 import os
 import shlex
 import signal
@@ -93,9 +91,14 @@ def execute(
     with (log_dir / "stdout.log").open("wb") as out, (log_dir / "stderr.log").open("wb") as err:
         try:
             process = subprocess.Popen(
-                list(argv), cwd=cwd, env=dict(env), stdout=out, stderr=err,
-                stdin=subprocess.DEVNULL, start_new_session=True,
-            )  # fmt: skip
+                list(argv),
+                cwd=cwd,
+                env=dict(env),
+                stdout=out,
+                stderr=err,
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+            )
         except FileNotFoundError, PermissionError:
             return ExecResult(RunStatus.TOOL_MISSING, None, time.monotonic() - started)
         try:

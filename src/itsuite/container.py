@@ -8,8 +8,6 @@ reach the gateway and the internet (for its own model API) but not the target's
 other services, such as its database.
 """
 
-from __future__ import annotations
-
 import os
 import subprocess
 from collections.abc import Sequence
@@ -50,10 +48,23 @@ def argv(command: Sequence[str], plan: ContainerPlan) -> list[str]:
     env = [arg for name in plan.env_names for arg in ("-e", name)]
     user = f"{os.getuid()}:{os.getgid()}"  # output stays owned by whoever runs the suite
     return [
-        "docker", "run", "--rm", "--name", plan.name, "--network", plan.network,
-        "--user", user, *HARDENING, *env, *mounts(plan), "-w", f"{ROOT}/out", plan.image,
+        "docker",
+        "run",
+        "--rm",
+        "--name",
+        plan.name,
+        "--network",
+        plan.network,
+        "--user",
+        user,
+        *HARDENING,
+        *env,
+        *mounts(plan),
+        "-w",
+        f"{ROOT}/out",
+        plan.image,
         *command,
-    ]  # fmt: skip
+    ]
 
 
 def kill(name: str) -> None:

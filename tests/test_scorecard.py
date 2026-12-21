@@ -1,7 +1,5 @@
 """Per-tool scorecards built from score.json files."""
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 from typing import Any
@@ -14,16 +12,35 @@ from itsuite.enums import ScoreGrouping
 CATALOG = load_catalog(SUITE_ROOT)
 
 
-def _score(run_id: str, tool: str = "bandit", target: str = "owasp-benchmark-python",
-           mode: str = "sast", tp: int = 5, fp: int = 1, fn: int = 5, tn: int = 9,
-           negatives: int = 10, **extra: Any) -> dict[str, Any]:  # fmt: skip
+def _score(
+    run_id: str,
+    tool: str = "bandit",
+    target: str = "owasp-benchmark-python",
+    mode: str = "sast",
+    tp: int = 5,
+    fp: int = 1,
+    fn: int = 5,
+    tn: int = 9,
+    negatives: int = 10,
+    **extra: Any,
+) -> dict[str, Any]:
     recall = tp / (tp + fn) if tp + fn else None
     return {
-        "run_id": run_id, "tool": tool, "target": target, "mode": mode, "variant": "default",
-        "task": "", "scored": True, "sealed": False, "contamination": "medium", "level": "L2",
-        "negatives": negatives, "overall": {"tp": tp, "fp": fp, "fn": fn, "tn": tn, "recall": recall},
-        "cost": None, **extra,
-    }  # fmt: skip
+        "run_id": run_id,
+        "tool": tool,
+        "target": target,
+        "mode": mode,
+        "variant": "default",
+        "task": "",
+        "scored": True,
+        "sealed": False,
+        "contamination": "medium",
+        "level": "L2",
+        "negatives": negatives,
+        "overall": {"tp": tp, "fp": fp, "fn": fn, "tn": tn, "recall": recall},
+        "cost": None,
+        **extra,
+    }
 
 
 def test_each_run_key_counts_once_and_repeats_show_a_range() -> None:
@@ -50,8 +67,9 @@ def test_grouping_keeps_contamination_apart_and_live_by_capability() -> None:
 
 
 def test_precision_only_from_runs_with_negatives_and_unknown_tools_dropped() -> None:
-    positives_only = _score("1", tool="semgrep", target="cwe-bench-java", tp=1, fp=0, fn=0, tn=0,
-                            negatives=0, task="p")  # fmt: skip
+    positives_only = _score(
+        "1", tool="semgrep", target="cwe-bench-java", tp=1, fp=0, fn=0, tn=0, negatives=0, task="p"
+    )
     with_negatives = _score("2", tool="semgrep", tp=3, fp=3, fn=1, tn=5)
     selftest = _score("3", tool="flagcheck")
     table = scorecard.build([positives_only, with_negatives, selftest], CATALOG)

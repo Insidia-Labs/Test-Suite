@@ -1,7 +1,5 @@
 """Answer keys: what is true about a target, built from upstream data and sealed."""
 
-from __future__ import annotations
-
 import hashlib
 import json
 import os

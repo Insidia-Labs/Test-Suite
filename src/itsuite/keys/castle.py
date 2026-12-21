@@ -6,8 +6,6 @@ hidden from the tool's view (see the target's ``view`` block); the scorer maps t
 opaque view paths back to these originals.
 """
 
-from __future__ import annotations
-
 import re
 from pathlib import Path
 

@@ -1,7 +1,5 @@
 """Catalog data types. Every type is frozen: the harness builds new values, never edits."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
