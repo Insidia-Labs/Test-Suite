@@ -5,6 +5,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from itsuite import docker_ops, profile_runner
 from itsuite.locks import file_lock
 
@@ -42,6 +44,20 @@ def test_run_records_every_outcome_and_resume_skips_scored(tmp_path: Path) -> No
     assert [i.item_id for i in left] == ["dvwa|dast|impossible||1", "castle|sast|default||1"]
     assert profile_runner.pending(items, ledger, resume=False) == items
     assert profile_runner.Ledger(tmp_path / "missing.jsonl").entries() == {}
+
+
+def test_a_harness_error_logs_its_traceback(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    ledger = profile_runner.Ledger(tmp_path / "ledger.jsonl")
+    items = profile_runner.expand([("dvwa", "dast", "low", "")], 1)
+
+    def run_one(item: profile_runner.PlanItem) -> Mapping[str, Any]:
+        raise RuntimeError("compose up failed")
+
+    profile_runner.run(items, run_one, ledger)
+    record = next(r for r in caplog.records if r.name == "itsuite.profile_runner")
+    assert "dvwa|dast|low||1" in record.getMessage() and record.exc_info is not None
 
 
 def test_free_port_never_repeats_across_threads() -> None:

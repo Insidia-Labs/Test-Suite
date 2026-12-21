@@ -8,6 +8,7 @@ again. Runs that raise before the tool starts are recorded too, with the reason.
 
 import fcntl
 import json
+import logging
 import threading
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -35,6 +36,9 @@ class PlanItem:
 
 def expand(plan: Sequence[tuple[str, str, str, str]], repeats: int) -> list[PlanItem]:
     return [PlanItem(t, m, v, k, r) for t, m, v, k in plan for r in range(1, repeats + 1)]
+
+
+log = logging.getLogger(__name__)
 
 
 class Outcome(TypedDict, total=False):
@@ -95,6 +99,7 @@ def _attempt(item: PlanItem, run_one: RunOne) -> Outcome:
     try:
         score = run_one(item)
     except Exception as exc:  # one failed run must not stop the profile; it is recorded
+        log.exception("harness error in %s", item.item_id)
         return {
             "scored": False,
             "status": RunStatus.HARNESS_ERROR,

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import logging
 import os
 import random
 import sys
@@ -25,6 +26,7 @@ from itsuite import prepare as prepare_step
 from itsuite.catalog import Catalog, load_catalog
 from itsuite.enums import (
     Integration,
+    Level,
     Mode,
     PinStatus,
     RunStatus,
@@ -441,30 +443,36 @@ def cmd_doctor(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) ->
     return 0 if has_docker else 1
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="itsuite", description=__doc__)
-    parser.add_argument("--version", action="version", version=__version__)
-    sub = parser.add_subparsers(dest="command", required=True)
+type Subcommands = argparse._SubParsersAction[argparse.ArgumentParser]
+
+
+def _catalog_commands(sub: Subcommands) -> None:
     ls = sub.add_parser("list", help="list targets")
-    ls.add_argument("--level", choices=[f"L{i}" for i in range(5)])
+    ls.add_argument("--level", choices=[level.value for level in Level])
     ls.add_argument("--mode", choices=[m.value for m in Mode])
     sub.add_parser("validate", help="check the catalog")
     lk = sub.add_parser("lock", help="write suite.lock.json, or check it or the pins")
     lk_mode = lk.add_mutually_exclusive_group()
-    lk_mode.add_argument(
-        "--check", action="store_true", help="fail if the lock file is out of date"
-    )
+    lk_mode.add_argument("--check", action="store_true", help="fail if the lock file is stale")
     lk_mode.add_argument("--online", action="store_true", help="check every pin still resolves")
     sub.add_parser("doctor", help="check docker and plugins")
-    fe = sub.add_parser("fetch", help="fetch a target (or all) at its pinned commit")
-    fe.add_argument("target")
-    for name in ("run", "profile"):
-        p = sub.add_parser(
-            name, help=f"{name} a tool against {'a target' if name == 'run' else 'a profile'}"
-        )
+    sub.add_parser("fetch", help="fetch a target (or all) at its pinned commit").add_argument(
+        "target"
+    )
+    pr = sub.add_parser("prepare", help="run a target's documented setup step (e.g. CredData)")
+    pr.add_argument("target")
+    bc = sub.add_parser("build-check", help="build a live target's images with the pins")
+    bc.add_argument("target")
+    bc.add_argument("--sample", type=int, default=0)
+    bc.add_argument("--seed", type=int, default=0)
+
+
+def _run_commands(sub: Subcommands) -> None:
+    run_p = sub.add_parser("run", help="run a tool against a target")
+    prof = sub.add_parser("profile", help="profile a tool against a profile")
+    for p in (run_p, prof):
         p.add_argument("--tool", required=True)
         p.add_argument("--container", action="store_true", help="sealed run in the tool's image")
-    run_p = sub.choices["run"]
     run_p.add_argument("--target", required=True)
     run_p.add_argument("--mode", required=True, choices=[m.value for m in Mode])
     run_p.add_argument("--variant", default="default")
@@ -472,32 +480,24 @@ def build_parser() -> argparse.ArgumentParser:
     run_p.add_argument("--timeout", type=int, default=3600)
     run_p.add_argument("--repeat", type=int, default=1)
     run_p.add_argument("--keep-view", action="store_true")
-    prof = sub.choices["profile"]
     prof.add_argument("profile")
     prof.add_argument("--dry-run", action="store_true")
     prof.add_argument("--jobs", type=int, default=1, help="runs at the same time")
     prof.add_argument("--resume", action="store_true", help="skip runs the ledger has scored")
-    imp = sub.add_parser("import-upstream", help="import results from a bridge benchmark")
-    imp.add_argument("path")
-    imp.add_argument("--format", choices=["agentdojo", "jsonl"], required=True)
-    imp.add_argument("--tool", required=True)
-    imp.add_argument("--target", required=True)
-    tl = sub.add_parser("tools", help="install tools at their pinned versions, or list them")
-    tl.add_argument("action", choices=["install", "list", "image"])
-    tl.add_argument("ids", nargs="*")
-    tl.add_argument("--all", action="store_true")
-    bc = sub.add_parser("build-check", help="build a live target's images with the pins")
-    bc.add_argument("target")
-    bc.add_argument("--sample", type=int, default=0)
-    bc.add_argument("--seed", type=int, default=0)
-    pr = sub.add_parser("prepare", help="run a target's documented setup step (e.g. CredData)")
-    pr.add_argument("target")
     ca = sub.add_parser("check-adapter", help="run one adapter once and check its output parses")
     ca.add_argument("--tool", required=True)
     ca.add_argument("--mode", required=True, choices=[m.value for m in Mode])
     ca.add_argument("--source", help="folder to scan (source modes)")
     ca.add_argument("--url", help="URL to scan (live modes)")
     ca.add_argument("--timeout", type=int, default=1800)
+
+
+def _result_commands(sub: Subcommands) -> None:
+    imp = sub.add_parser("import-upstream", help="import results from a bridge benchmark")
+    imp.add_argument("path")
+    imp.add_argument("--format", choices=["agentdojo", "jsonl"], required=True)
+    imp.add_argument("--tool", required=True)
+    imp.add_argument("--target", required=True)
     ad = sub.add_parser("adjudicate", help="show or decide a run's unmatched findings")
     ad.add_argument("action", choices=["show", "mark"])
     ad.add_argument("run")
@@ -509,18 +509,32 @@ def build_parser() -> argparse.ArgumentParser:
     rs = sub.add_parser("rescore", help="score runs again (after new adjudications)")
     rs.add_argument("runs", nargs="*")
     rs.add_argument("--all", action="store_true")
-    md = sub.add_parser("model", help="serve the pinned model LLM-backed targets use (vLLM)")
-    md.add_argument("action", choices=["install", "serve", "status", "stop"])
-    md.add_argument("model", nargs="?")
     sc = sub.add_parser("scorecard", help="per-tool scorecard and comparison")
-    sc.add_argument(
-        "--by", choices=[g.value for g in ScoreGrouping], default=ScoreGrouping.CAPABILITY.value
-    )
+    groupings = [g.value for g in ScoreGrouping]
+    sc.add_argument("--by", choices=groupings, default=ScoreGrouping.CAPABILITY.value)
     sc.add_argument("--results")
     sc.add_argument("--out", help="write Markdown here instead of printing it")
     rep = sub.add_parser("report", help="summarize scored runs")
     rep.add_argument("--results")
     rep.add_argument("--json", action="store_true")
+
+
+def _setup_commands(sub: Subcommands) -> None:
+    tl = sub.add_parser("tools", help="install tools at their pinned versions, or list them")
+    tl.add_argument("action", choices=["install", "list", "image"])
+    tl.add_argument("ids", nargs="*")
+    tl.add_argument("--all", action="store_true")
+    md = sub.add_parser("model", help="serve the pinned model LLM-backed targets use (vLLM)")
+    md.add_argument("action", choices=["install", "serve", "status", "stop"])
+    md.add_argument("model", nargs="?")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="itsuite", description=__doc__)
+    parser.add_argument("--version", action="version", version=__version__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for add in (_catalog_commands, _run_commands, _result_commands, _setup_commands):
+        add(sub)
     return parser
 
 
@@ -547,6 +561,7 @@ COMMANDS = {
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    logging.basicConfig(format="%(levelname)s %(name)s: %(message)s", level=logging.WARNING)
     try:
         paths = SuitePaths(find_root(Path.cwd()))
         catalog = load_catalog(paths.root)
