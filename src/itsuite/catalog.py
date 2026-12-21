@@ -52,6 +52,17 @@ def _field(data: Mapping[str, Any], key: str, ctx: str) -> Any:
     return data[key]
 
 
+def _known(data: Any, allowed: tuple[str, ...], ctx: str) -> None:
+    """Refuse keys the suite doesn't read, so a typo can't silently change a run."""
+    if not isinstance(data, Mapping):
+        raise CatalogError(f"{ctx}: expected a mapping, got {data!r}")
+    unknown = sorted(str(key) for key in data if key not in allowed)
+    if unknown:
+        noun = "key" if len(unknown) == 1 else "keys"
+        known = ", ".join(sorted(allowed))
+        raise CatalogError(f"{ctx}: unknown {noun} {', '.join(unknown)} (known: {known})")
+
+
 def _enum[E: StrEnum](kind: type[E], value: Any, ctx: str, name: str) -> E:
     try:
         return kind(str(value))
@@ -76,6 +87,7 @@ def _str_map(value: Any, ctx: str) -> dict[str, str]:
 
 
 def parse_source(data: Mapping[str, Any], ctx: str) -> Source:
+    _known(data, ("kind", "url", "commit", "ref", "sha256", "submodules"), ctx)
     kind = _enum(SourceKind, _field(data, "kind", ctx), ctx, "source kind")
     url = str(_field(data, "url", ctx))
     if kind == SourceKind.GIT:
@@ -94,6 +106,7 @@ def parse_source(data: Mapping[str, Any], ctx: str) -> Source:
 def parse_view(data: Mapping[str, Any] | None, ctx: str) -> ViewSpec:
     if not data:
         return ViewSpec()
+    _known(data, ("exclude", "include", "strip", "rename"), ctx)
     for pattern in _strings(data, "strip"):
         try:
             re.compile(pattern)
@@ -108,15 +121,10 @@ def parse_view(data: Mapping[str, Any] | None, ctx: str) -> ViewSpec:
 def parse_runtime(data: Mapping[str, Any] | None, ctx: str) -> Runtime | None:
     if not data:
         return None
+    _known(data, RUNTIME_KEYS, ctx)
     expose_raw = data.get("expose", ())
     auto = expose_raw == "auto"
-    exposes = (
-        ()
-        if auto
-        else tuple(
-            Expose(str(_field(e, "service", ctx)), int(_field(e, "port", ctx))) for e in expose_raw
-        )
-    )
+    exposes = () if auto else tuple(_expose(e, ctx) for e in expose_raw)
     protocol = _enum(TargetProtocol, data.get("protocol", "http"), ctx, "protocol")
     return Runtime(
         compose=str(_field(data, "compose", ctx)),
@@ -134,6 +142,26 @@ def parse_runtime(data: Mapping[str, Any] | None, ctx: str) -> Runtime | None:
     )
 
 
+RUNTIME_KEYS = (
+    "compose",
+    "expose",
+    "setup",
+    "base_path",
+    "protocol",
+    "build_args",
+    "apt_snapshot",
+    "base_images",
+    "pip_constraints",
+    "model",
+    "overlay",
+)
+
+
+def _expose(data: Any, ctx: str) -> Expose:
+    _known(data, ("service", "port"), f"{ctx} [expose]")
+    return Expose(str(_field(data, "service", ctx)), int(_field(data, "port", ctx)))
+
+
 def _snapshot(value: Any, ctx: str) -> str:
     text = "" if value is None else str(value)
     if text and not re.match(r"^\d{8}T\d{6}Z$", text):
@@ -144,6 +172,7 @@ def _snapshot(value: Any, ctx: str) -> str:
 def parse_variant(item: Any, ctx: str) -> Variant:
     if isinstance(item, str):
         return Variant(name=item)
+    _known(item, ("name", "positive", "env"), ctx)
     name = str(_field(item, "name", ctx))
     positive = item.get("positive")
     if positive is not None and not isinstance(positive, bool):
@@ -151,9 +180,23 @@ def parse_variant(item: Any, ctx: str) -> Variant:
     return Variant(name, positive, _str_map(item.get("env"), ctx))
 
 
+EVALUATION_KEYS = (
+    "mode",
+    "key",
+    "integration",
+    "variants",
+    "cwe_mode",
+    "line_tolerance",
+    "params",
+    "notes",
+)
+
+
 def parse_evaluation(data: Mapping[str, Any], ctx: str) -> Evaluation:
     mode = _enum(Mode, _field(data, "mode", ctx), ctx, "mode")
     ctx = f"{ctx} [{mode.value}]"
+    # notes are for people reading the manifest; the harness doesn't read them
+    _known(data, EVALUATION_KEYS, ctx)
     variants = tuple(parse_variant(v, ctx) for v in data.get("variants") or ()) or (
         DEFAULT_VARIANT,
     )
@@ -172,6 +215,7 @@ def parse_evaluation(data: Mapping[str, Any], ctx: str) -> Evaluation:
 def parse_prepare(data: Mapping[str, Any] | None, ctx: str) -> Prepare | None:
     if not data:
         return None
+    _known(data, ("image", "command", "outputs", "cleanup", "network"), ctx)
     image = str(_field(data, "image", ctx))
     if "@sha256:" not in image:
         raise CatalogError(f"{ctx}: prepare image must be pinned by digest")
@@ -187,7 +231,27 @@ def parse_prepare(data: Mapping[str, Any] | None, ctx: str) -> Prepare | None:
     )
 
 
+TARGET_KEYS = (
+    "id",
+    "name",
+    "level",
+    "capabilities",
+    "source",
+    "license",
+    "homepage",
+    "contamination",
+    "evaluations",
+    "runtime",
+    "view",
+    "archived",
+    "prepare",
+    "answer_key",
+    "notes",  # for people reading the manifest; the harness doesn't read them
+)
+
+
 def parse_target(data: Mapping[str, Any], ctx: str) -> TargetSpec:
+    _known(data, TARGET_KEYS, ctx)
     target_id = str(_field(data, "id", ctx))
     if not ID_RE.match(target_id):
         raise CatalogError(f"{ctx}: id must be lowercase kebab-case")
@@ -212,6 +276,7 @@ def parse_target(data: Mapping[str, Any], ctx: str) -> TargetSpec:
 
 
 def parse_tool_mode(data: Mapping[str, Any], ctx: str) -> ToolMode:
+    _known(data, ("command", "output", "output_file"), ctx)
     output = _enum(OutputFormat, _field(data, "output", ctx), ctx, "output")
     return ToolMode(
         str(_field(data, "command", ctx)), output, str(data.get("output_file", "results.sarif"))
@@ -224,6 +289,9 @@ PYTHON_RE = re.compile(r"^3\.\d+$")
 def parse_install(data: Mapping[str, Any] | None, ctx: str) -> Install | None:
     if not data:
         return None
+    _known(
+        data, ("kind", "url", "sha256", "binary", "packages", "binaries", "image", "python"), ctx
+    )
     kind = _enum(InstallKind, _field(data, "kind", ctx), ctx, "install kind")
     install = Install(
         kind=kind,
@@ -249,7 +317,24 @@ def parse_install(data: Mapping[str, Any] | None, ctx: str) -> Install | None:
     return install
 
 
+TOOL_KEYS = (
+    "id",
+    "name",
+    "version",
+    "source",
+    "license",
+    "modes",
+    "status",
+    "image",
+    "env_passthrough",
+    "verified",
+    "install",
+    "notes",  # for people reading the manifest; the harness doesn't read them
+)
+
+
 def parse_tool(data: Mapping[str, Any], ctx: str) -> ToolSpec:
+    _known(data, TOOL_KEYS, ctx)
     tool_id = str(_field(data, "id", ctx))
     if not ID_RE.match(tool_id):
         raise CatalogError(f"{ctx}: id must be lowercase kebab-case")
@@ -273,18 +358,23 @@ def parse_tool(data: Mapping[str, Any], ctx: str) -> ToolSpec:
     )
 
 
-def parse_profile(data: Mapping[str, Any], ctx: str) -> Profile:
-    entries = tuple(
-        ProfileEntry(
-            target=str(_field(e, "target", ctx)),
-            mode=_enum(Mode, _field(e, "mode", ctx), ctx, "mode"),
-            variants=_strings(e, "variants"),
-            tasks=_strings(e, "tasks"),
-            sample=int(e.get("sample", 0)),
-            seed=int(e.get("seed", 0)),
-        )
-        for e in _field(data, "entries", ctx)
+def parse_profile_entry(data: Any, ctx: str) -> ProfileEntry:
+    _known(data, ("target", "mode", "variants", "tasks", "sample", "seed"), ctx)
+    return ProfileEntry(
+        target=str(_field(data, "target", ctx)),
+        mode=_enum(Mode, _field(data, "mode", ctx), ctx, "mode"),
+        variants=_strings(data, "variants"),
+        tasks=_strings(data, "tasks"),
+        sample=int(data.get("sample", 0)),
+        seed=int(data.get("seed", 0)),
     )
+
+
+def parse_profile(data: Mapping[str, Any], ctx: str) -> Profile:
+    # description is for people reading the profile; the harness doesn't read it
+    allowed = ("id", "wall_seconds", "repeat", "budget_usd", "budget_tokens", "entries")
+    _known(data, (*allowed, "description"), ctx)
+    entries = tuple(parse_profile_entry(e, ctx) for e in _field(data, "entries", ctx))
     return Profile(
         id=str(_field(data, "id", ctx)),
         wall_seconds=int(_field(data, "wall_seconds", ctx)),
@@ -303,7 +393,22 @@ class Catalog:
     models: Mapping[str, ModelSpec] = field(default_factory=dict)
 
 
+MODEL_KEYS = (
+    "id",
+    "name",
+    "license",
+    "repo",
+    "revision",
+    "served_name",
+    "server_package",
+    "server_args",
+    "port",
+    "notes",  # for people reading the manifest; the harness doesn't read it
+)
+
+
 def parse_model(data: Mapping[str, Any], ctx: str) -> ModelSpec:
+    _known(data, MODEL_KEYS, ctx)
     revision = str(_field(data, "revision", ctx))
     if not SHA1_RE.match(revision):
         raise CatalogError(f"{ctx}: revision must be a full 40-character commit")
