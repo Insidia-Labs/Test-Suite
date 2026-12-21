@@ -108,7 +108,8 @@ def bridge_ip(runner: Runner = subprocess.run) -> str:
 
 def _answers(url: str, timeout: float = 5.0) -> bool:
     try:
-        with urllib.request.urlopen(url, timeout=timeout):
+        # an http://host:port URL the suite builds itself
+        with urllib.request.urlopen(url, timeout=timeout):  # nosec B310
             return True
     except urllib.error.URLError, OSError:
         return False

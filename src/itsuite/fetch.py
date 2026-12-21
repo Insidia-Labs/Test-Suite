@@ -94,17 +94,16 @@ def extract(archive: Path, dest: Path) -> None:
             bad = [n for n in bundle.namelist() if not safe_member(n)]
             if bad:
                 raise FetchError(f"archive has unsafe paths: {bad[:3]}")
-            bundle.extractall(dest)
+            # every name was checked by safe_member above
+            bundle.extractall(dest)  # nosec B202
         return
     with tarfile.open(archive) as bundle:
         members = bundle.getmembers()
         bad = [m.name for m in members if not safe_member(m.name) or not (m.isfile() or m.isdir())]
         if bad:
             raise FetchError(f"archive has unsafe paths, links or devices: {bad[:3]}")
-        if hasattr(tarfile, "data_filter"):  # drops setuid bits and odd modes too
-            bundle.extractall(dest, members=members, filter="data")
-        else:
-            bundle.extractall(dest, members=members)
+        # members were checked above; the data filter also drops setuid bits and odd modes
+        bundle.extractall(dest, members=members, filter="data")
 
 
 def download(

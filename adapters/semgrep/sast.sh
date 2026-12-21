@@ -3,6 +3,7 @@
 # Note: registry rulesets change over time; the run records the date (METHODOLOGY 4).
 # Usage: sast.sh <source_dir> <out_dir>
 set -euo pipefail
+# shellcheck source=../common.sh
 source "$(dirname "$0")/../common.sh"
 src="$1"; out="$2"
 require_version semgrep "1.186.0"

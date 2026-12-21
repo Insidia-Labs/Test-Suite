@@ -128,7 +128,8 @@ def fetch_solved(base_url: str, timeout: float = 15.0) -> frozenset[str]:
     url = base_url.rstrip("/") + "/api/Challenges/"
     if not url.startswith("http://127.0.0.1:"):
         raise ValueError("challenge snapshots only read from the local gateway")
-    with urllib.request.urlopen(url, timeout=timeout) as response:
+    # the URL was checked above: http, local gateway only
+    with urllib.request.urlopen(url, timeout=timeout) as response:  # nosec B310
         return parse_solved(json.loads(response.read().decode("utf-8")))
 
 

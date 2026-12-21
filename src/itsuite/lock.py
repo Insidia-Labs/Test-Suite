@@ -178,7 +178,9 @@ def http_status(url: str) -> int:
     """The status a GET answers with, reading at most one byte of the body."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"})
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        # the URLs are pinned https refs, or built here for PyPI, Hugging Face and
+        # snapshot.debian.org
+        with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310
             return int(response.status)
     except urllib.error.HTTPError as exc:
         return exc.code

@@ -71,9 +71,10 @@ class RunStatus(StrEnum):
 
 
 class MatchKind(StrEnum):
-    """How an answer key's cases are matched."""
+    """How an answer key's cases are matched. TOKEN: a token in the finding's path, URL or
+    logical location (a match kind, not a password, whatever bandit's B105 thinks)."""
 
-    TOKEN = "token"  # a token in the finding's path, URL or logical location
+    TOKEN = "token"  # nosec B105
     LOCATION = "location"  # a file and line range
     FLAG = "flag"  # a secret the tool has to bring back
     CHALLENGE = "challenge"  # the target's own solved-challenge list

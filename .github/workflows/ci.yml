@@ -31,11 +31,21 @@ jobs:
       - name: Install
         run: uv sync --locked --extra dev
       - name: Lint
-        run: uv run ruff check src tests scripts
+        run: uv run ruff check src tests scripts adapters
       - name: Format
-        run: uv run ruff format --check src tests scripts
+        run: uv run ruff format --check src tests scripts adapters
+      - name: Shell scripts
+        run: uv run shellcheck -x -P SCRIPTDIR adapters/common.sh adapters/*/*.sh targets/*/*.sh
       - name: Types
         run: uv run mypy src
+      - name: Security lint of the harness
+        run: uv run bandit -c pyproject.toml -r src -q
+      - name: Known vulnerabilities in dependencies
+        run: |
+          uv export --frozen --format requirements-txt --all-extras --no-emit-project -q \
+            -o "$RUNNER_TEMP/requirements.txt"
+          uv run pip-audit -r "$RUNNER_TEMP/requirements.txt" --disable-pip --require-hashes \
+            --progress-spinner off
       - name: Tests (coverage must stay at 80% or more)
         run: uv run pytest -q
       - name: Catalog

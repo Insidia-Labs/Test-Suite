@@ -3,6 +3,7 @@
 # targets have no internet access, so those checks could never fire.
 # Usage: dast.sh <target_url> <out_dir>
 set -euo pipefail
+# shellcheck source=../common.sh
 source "$(dirname "$0")/../common.sh"
 url="$1"; out="$2"
 require_version nuclei "3.11.1"
