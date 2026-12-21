@@ -181,16 +181,16 @@ def mark(
     if missing:
         raise AdjudicationError(f"no unmatched finding with index {missing} in this run")
     path = file_for(root, run.target)
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None
-    data = data or {"target": run.target, "entries": []}
-    start = len(data["entries"]) + 1
+    loaded = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None
+    data: dict[str, Any] = loaded or {"target": run.target, "entries": []}
+    entries: list[dict[str, Any]] = list(data["entries"])
     new = [
-        entry_from(rows[i], run, verdict, note, by, any_variant, start + n)
+        entry_from(rows[i], run, verdict, note, by, any_variant, len(entries) + 1 + n)
         for n, i in enumerate(indexes)
     ]
-    data["entries"] += new
+    updated = {**data, "entries": [*entries, *new]}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    path.write_text(yaml.safe_dump(updated, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return [e["id"] for e in new]
 
 

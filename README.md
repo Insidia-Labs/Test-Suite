@@ -98,7 +98,7 @@ uv run pytest                                      # offline; coverage must stay
 uv run ruff check src tests scripts adapters
 uv run ruff format --check src tests scripts adapters
 uv run shellcheck -x -P SCRIPTDIR adapters/common.sh adapters/*/*.sh targets/*/*.sh
-uv run mypy src
+uv run ty check                                    # types: src, scripts, adapters
 uv run bandit -c pyproject.toml -r src -q
 uv run pytest -m integration --no-cov              # real runs: needs Docker and bandit
 ```

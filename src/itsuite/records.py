@@ -55,18 +55,17 @@ class RunRecord:
 
 def load_run(run_dir: Path) -> RunRecord:
     data = json.loads((run_dir / RUN_FILE).read_text(encoding="utf-8"))
-    return RunRecord(
-        **{
-            **data,
-            "level": Level(data["level"]),
-            "contamination": Contamination(data["contamination"]),
-            "mode": Mode(data["mode"]),
-            "status": RunStatus(data["status"]),
-            "output_format": OutputFormat(data["output_format"]),
-            "cwe_mode": CweMode(data["cwe_mode"]),
-            "roots": tuple(data["roots"]),
-        }
-    )
+    fields: dict[str, Any] = {
+        **data,
+        "level": Level(data["level"]),
+        "contamination": Contamination(data["contamination"]),
+        "mode": Mode(data["mode"]),
+        "status": RunStatus(data["status"]),
+        "output_format": OutputFormat(data["output_format"]),
+        "cwe_mode": CweMode(data["cwe_mode"]),
+        "roots": tuple(data["roots"]),
+    }
+    return RunRecord(**fields)
 
 
 class Adjudicated(TypedDict):

@@ -30,8 +30,9 @@ def summarize(outcomes: Sequence[CaseOutcome]) -> Score:
     groups = by_category(outcomes)
     negatives = sum(1 for o in outcomes if not o.positive)
     rates = overall.to_dict()
-    if negatives == 0:
-        rates = {**rates, "precision": None, "f1": None}
+    if negatives == 0:  # nothing a false positive could land on
+        rates["precision"] = None
+        rates["f1"] = None
     return {
         "cases": len(outcomes),
         "positives": len(outcomes) - negatives,

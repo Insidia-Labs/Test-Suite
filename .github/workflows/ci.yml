@@ -37,7 +37,7 @@ jobs:
       - name: Shell scripts
         run: uv run shellcheck -x -P SCRIPTDIR adapters/common.sh adapters/*/*.sh targets/*/*.sh
       - name: Types
-        run: uv run mypy src
+        run: uv run ty check
       - name: Security lint of the harness
         run: uv run bandit -c pyproject.toml -r src -q
       - name: Known vulnerabilities in dependencies
