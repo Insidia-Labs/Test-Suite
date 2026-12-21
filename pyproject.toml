@@ -32,7 +32,10 @@ packages = ["src/itsuite"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=itsuite --cov-report=term-missing --cov-fail-under=80"
+# Integration tests need Docker, the network and installed tools; run them with
+# `pytest -m integration --no-cov`.
+addopts = '-m "not integration" --cov=itsuite --cov-report=term-missing --cov-fail-under=80'
+markers = ["integration: a real run with real targets, tools and Docker (opt in)"]
 
 [tool.ruff]
 line-length = 100

@@ -13,10 +13,6 @@ from itsuite.models import Variant
 SUITE_ROOT = Path(__file__).resolve().parents[1]
 
 
-def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line("markers", "docker: needs a Docker daemon and network (opt-in)")
-
-
 RUN_DEFAULTS: dict[str, Any] = {
     "run_id": "run1",
     "tool": "fake",
