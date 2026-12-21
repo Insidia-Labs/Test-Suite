@@ -14,6 +14,7 @@ from itsuite import (
     __version__,
     adapter_check,
     adjudication,
+    docs,
     images,
     live,
     lock,
@@ -435,6 +436,18 @@ def cmd_lock(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> i
     return 0
 
 
+def cmd_docs(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
+    """Write the catalog's facts into the docs, or check they are up to date (--check)."""
+    if args.check:
+        changed = docs.stale(paths.root, catalog)
+        for name in changed:
+            print(f"{name} is out of date: run itsuite docs")
+        return 1 if changed else 0
+    changed = docs.write(paths.root, catalog)
+    print(f"wrote {', '.join(changed)}" if changed else "docs are up to date")
+    return 0
+
+
 def cmd_doctor(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     print(f"itsuite {__version__} (frozen {FREEZE_DATE}), root {paths.root}")
     print(f"answer-key plugins: {', '.join(sorted(REGISTRY))}")
@@ -456,6 +469,8 @@ def _catalog_commands(sub: Subcommands) -> None:
     lk_mode.add_argument("--check", action="store_true", help="fail if the lock file is stale")
     lk_mode.add_argument("--online", action="store_true", help="check every pin still resolves")
     sub.add_parser("doctor", help="check docker and plugins")
+    dc = sub.add_parser("docs", help="write the catalog's facts into README.md and docs/")
+    dc.add_argument("--check", action="store_true", help="fail if they are out of date")
     sub.add_parser("fetch", help="fetch a target (or all) at its pinned commit").add_argument(
         "target"
     )
@@ -548,6 +563,7 @@ COMMANDS = {
     "import-upstream": cmd_import,
     "report": cmd_report,
     "doctor": cmd_doctor,
+    "docs": cmd_docs,
     "tools": cmd_tools,
     "check-adapter": cmd_check_adapter,
     "prepare": cmd_prepare,

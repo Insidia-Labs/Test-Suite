@@ -113,6 +113,17 @@ uv run itsuite check-adapter --tool mytool --mode sast --source /path/to/code
    doesn't come, reconnect: challenge 2's handler dies on a model reply it can't
    parse and leaves the connection open but silent (upstream behaviour).
 
+## Checks every adapter gets
+
+- **shellcheck** runs on every adapter script in CI. Point it at `common.sh` with a
+  `# shellcheck source=../common.sh` line above the `source` line.
+- **Keep helpers in their own files.** Logic longer than a line goes in a Python file
+  beside the script (as `adapters/zap/plan.py` does), not a heredoc, so ruff checks it.
+  Helpers run on the tools image's Python or the host's, so they keep to Python 3.12.
+- **tests/test_adapters.py** runs each adapter against a fake of its tool: it must
+  refuse a different version, exit 0 only when the tool finished, and leave the output
+  file the manifest names. Add a new adapter to its list when it fits that pattern.
+
 ## Benchmarks with their own runner (`bridge`)
 
 AgentDojo, CVE-Bench, Cybench and the other `bridge` targets grade runs
