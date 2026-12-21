@@ -19,6 +19,7 @@ from itsuite import container, images, live, model_server
 from itsuite import prepare as prepare_step
 from itsuite.adapter_check import tool_env
 from itsuite.docker_ops import DockerError
+from itsuite.enums import InstallKind, Integration, MatchKind, Mode, RunStatus
 from itsuite.fetch import fetch
 from itsuite.isolation import EDGE_NETWORK, IsolationError, gateway_name
 from itsuite.keys import flags
@@ -28,8 +29,6 @@ from itsuite.keys.flags import new_flag
 from itsuite.keys.juice_shop import fetch_solved
 from itsuite.models import (
     Evaluation,
-    Integration,
-    Mode,
     Runtime,
     Source,
     TargetSpec,
@@ -219,7 +218,7 @@ def _container_plan(
     env_names: tuple[str, ...],
 ) -> container.ContainerPlan:
     install = request.tool.install
-    if install is not None and install.kind == "docker":
+    if install is not None and install.kind == InstallKind.DOCKER:
         raise RunError(f"{request.tool.id} runs Docker itself, so it can't run sealed")
     image = request.tool.image or images.current_image(paths.cache)
     if not image:
@@ -291,7 +290,7 @@ def _start_live(
 
 
 def _observe(prep: Prepared, target: live.LiveTarget | None) -> list[str] | None:
-    if prep.key.match != "challenge" or target is None:
+    if prep.key.match != MatchKind.CHALLENGE or target is None:
         return None
     return sorted(fetch_solved(target.root_url))
 
@@ -341,7 +340,7 @@ def _record(
     request: RunRequest,
     prep: Prepared,
     run_dir: Path,
-    status: str,
+    status: RunStatus,
     result: ExecResult | None,
     observations: dict[str, Any],
     files: Mapping[str, Any],
@@ -381,11 +380,11 @@ def _record(
 
 def _live_phase(
     request: RunRequest, prep: Prepared, run_dir: Path, paths: SuitePaths, view_dir: str, flag: str
-) -> tuple[str, ExecResult | None, dict[str, Any]]:
+) -> tuple[RunStatus, ExecResult | None, dict[str, Any]]:
     try:
         target = _start_live(request, prep, run_dir, paths, flag)
     except (DockerError, IsolationError) as exc:
-        return "target-error", None, {"error": str(exc)}
+        return RunStatus.TARGET_ERROR, None, {"error": str(exc)}
     try:
         runtime = request.target.runtime
         if (
@@ -396,17 +395,21 @@ def _live_phase(
                 paths.root / runtime.setup, target.base_url, request.variant, run_dir / "input"
             )
         ):
-            return "setup-error", None, {}
+            return RunStatus.SETUP_ERROR, None, {}
         before = _observe(prep, target)
         result = _execute_tool(request, prep, run_dir, paths, view_dir, target)
         try:
             after = _observe(prep, target)
         except (OSError, ValueError) as exc:  # the app went down during the run
-            return "target-error", result, {"before": before, "after": None, "error": str(exc)}
+            return (
+                RunStatus.TARGET_ERROR,
+                result,
+                {"before": before, "after": None, "error": str(exc)},
+            )
         seen = {"before": before, "after": after} if before is not None else {}
         output = (
             None
-            if prep.key.match in ("flag", "challenge")
+            if prep.key.match in (MatchKind.FLAG, MatchKind.CHALLENGE)
             else (run_dir / "out" / prep.tool_mode.output_file)
         )
         return final_status(result, output), result, seen
@@ -417,7 +420,7 @@ def _live_phase(
 
 def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> dict[str, Any]:
     plugin = key_plugin(request.target.evaluation(request.mode).key)
-    flag = new_flag() if plugin.match == "flag" and plugin.rotates is None else ""
+    flag = new_flag() if plugin.match == MatchKind.FLAG and plugin.rotates is None else ""
     prep = prepare(request, paths, flag)
     run_dir = paths.results / run_id(request)
     for sub in ("out", "input"):

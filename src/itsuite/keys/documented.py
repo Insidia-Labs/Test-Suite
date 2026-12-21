@@ -22,6 +22,7 @@ from typing import Any
 
 import yaml
 
+from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Location
 
 
@@ -56,7 +57,7 @@ def build(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="documented-list",
-        match="token",
+        match=MatchKind.TOKEN,
         source_commit=ctx.commit,
         cases=cases,
         task=ctx.task,
@@ -64,4 +65,4 @@ def build(ctx: KeyContext) -> AnswerKey:
     )
 
 
-PLUGIN = KeyPlugin("documented-list", "token", build)
+PLUGIN = KeyPlugin("documented-list", MatchKind.TOKEN, build)

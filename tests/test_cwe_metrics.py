@@ -49,11 +49,6 @@ def test_finding_without_cwe_only_matches_in_any_mode() -> None:
     assert compatible((), (), "strict")  # a case with no CWEs accepts anything
 
 
-def test_compatible_rejects_unknown_mode() -> None:
-    with pytest.raises(ValueError, match="unknown cwe mode"):
-        compatible((1,), (1,), "loose")
-
-
 def test_confusion_metrics_and_undefined_ratios() -> None:
     c = Confusion(tp=8, fp=2, fn=2, tn=8)
     assert c.precision == 0.8 and c.recall == 0.8 and c.fpr == 0.2

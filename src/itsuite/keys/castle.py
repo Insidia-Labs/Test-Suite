@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Location
 
 _FIELD = re.compile(r"^\s*(vulnerable|cwe)\s*:\s*(\S+)\s*$", re.IGNORECASE)
@@ -53,7 +54,7 @@ def build(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="castle",
-        match="location",
+        match=MatchKind.LOCATION,
         source_commit=ctx.commit,
         cases=tuple(_case(p, ctx.src) for p in files),
         task=ctx.task,
@@ -61,4 +62,4 @@ def build(ctx: KeyContext) -> AnswerKey:
     )
 
 
-PLUGIN = KeyPlugin("castle", "location", build)
+PLUGIN = KeyPlugin("castle", MatchKind.LOCATION, build)

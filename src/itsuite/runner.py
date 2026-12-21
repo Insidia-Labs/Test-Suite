@@ -16,9 +16,10 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from itsuite.enums import RunStatus
+
 BASE_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "USER")
-OK, NO_OUTPUT, ERROR, TIMEOUT, TOOL_MISSING = "ok", "no-output", "error", "timeout", "tool-missing"
-SCORABLE = frozenset({OK})
+SCORABLE = frozenset({RunStatus.OK})
 
 
 class AdapterError(ValueError):
@@ -55,7 +56,7 @@ def clean_env(passthrough: Sequence[str], extra: Mapping[str, str]) -> dict[str,
 
 @dataclass(frozen=True)
 class ExecResult:
-    status: str
+    status: RunStatus
     exit_code: int | None
     duration_s: float
 
@@ -96,19 +97,21 @@ def execute(
                 stdin=subprocess.DEVNULL, start_new_session=True,
             )  # fmt: skip
         except FileNotFoundError, PermissionError:
-            return ExecResult(TOOL_MISSING, None, time.monotonic() - started)
+            return ExecResult(RunStatus.TOOL_MISSING, None, time.monotonic() - started)
         try:
             code = process.wait(timeout=timeout_s)
         except subprocess.TimeoutExpired:
             _stop_group(process)
             if on_timeout is not None:
                 on_timeout()
-            return ExecResult(TIMEOUT, None, time.monotonic() - started)
-    return ExecResult(OK if code == 0 else ERROR, code, time.monotonic() - started)
+            return ExecResult(RunStatus.TIMEOUT, None, time.monotonic() - started)
+    return ExecResult(
+        RunStatus.OK if code == 0 else RunStatus.ERROR, code, time.monotonic() - started
+    )
 
 
-def final_status(result: ExecResult, output: Path | None) -> str:
+def final_status(result: ExecResult, output: Path | None) -> RunStatus:
     """An ok exit with a missing output file is ``no-output``, not a clean result."""
-    if result.status == OK and output is not None and not output.exists():
-        return NO_OUTPUT
+    if result.status == RunStatus.OK and output is not None and not output.exists():
+        return RunStatus.NO_OUTPUT
     return result.status

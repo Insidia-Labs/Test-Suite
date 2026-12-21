@@ -19,6 +19,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from itsuite.enums import ViewRename
 from itsuite.models import ViewSpec
 
 # Git metadata, plus instruction files written for AI coding agents. Those steer an
@@ -98,7 +99,7 @@ def view_salt(folder: Path) -> bytes:
 
 
 def _view_name(rel: str, spec: ViewSpec, salt: bytes) -> str:
-    if spec.rename != "opaque":
+    if spec.rename != ViewRename.OPAQUE:
         return rel
     suffix = Path(rel).suffix
     if not salt:

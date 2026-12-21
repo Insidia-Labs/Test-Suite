@@ -18,6 +18,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from itsuite.enums import RunStatus
+
 
 @dataclass(frozen=True)
 class PlanItem:
@@ -81,7 +83,7 @@ def _attempt(item: PlanItem, run_one: RunOne) -> dict[str, Any]:
     except Exception as exc:  # one failed run must not stop the profile; it is recorded
         return {
             "scored": False,
-            "status": "harness-error",
+            "status": RunStatus.HARNESS_ERROR,
             "reason": f"{type(exc).__name__}: {exc}",
         }
     return {k: score.get(k) for k in ("run_id", "status", "scored", "reason")}

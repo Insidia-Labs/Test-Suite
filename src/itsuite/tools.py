@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from itsuite.enums import InstallKind
 from itsuite.fetch import FetchError, download, extract
 from itsuite.models import Install, ToolSpec
 
@@ -112,13 +113,13 @@ def install(
         raise ToolInstallError(f"{tool.id} has no install block in its manifest")
     paths = ToolPaths(cache / "tools")
     try:
-        if spec.kind == "archive":
+        if spec.kind == InstallKind.ARCHIVE:
             return _install_archive(tool, spec, paths, opener)
-        if spec.kind == "binary":
+        if spec.kind == InstallKind.BINARY:
             return _install_binary(tool, spec, paths, opener)
     except FetchError as exc:
         raise ToolInstallError(f"{tool.id}: {exc}") from exc
-    if spec.kind == "pip":
+    if spec.kind == InstallKind.PIP:
         return _install_pip(tool, spec, paths, runner)
     _run(["docker", "pull", spec.image], runner, f"{tool.id} docker pull")
     return [spec.image]
@@ -126,9 +127,9 @@ def install(
 
 def commands(tool: ToolSpec) -> tuple[str, ...]:
     spec = tool.install
-    if spec is None or spec.kind == "docker":
+    if spec is None or spec.kind == InstallKind.DOCKER:
         return ()
-    if spec.kind == "pip":
+    if spec.kind == InstallKind.PIP:
         return spec.binaries
     return (Path(spec.binary).name,)
 

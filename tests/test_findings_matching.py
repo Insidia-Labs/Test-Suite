@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from conftest import result, sarif, write
+from itsuite.enums import OutputFormat
 from itsuite.findings import Finding, FindingsError, load_findings, parse_sarif, parse_trufflehog
 from itsuite.keys.base import AnswerKey, Case, Location
 from itsuite.matching import (
@@ -17,7 +18,6 @@ from itsuite.matching import (
     same_file,
     token_candidates,
 )
-from itsuite.models import OutputFormat
 
 
 def test_sarif_cwe_from_tags_rules_and_taxa(tmp_path: Path) -> None:

@@ -11,10 +11,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from itsuite.enums import MatchKind
 from itsuite.locks import file_lock
 from itsuite.models import Source, Variant
-
-MATCH_KINDS = ("token", "location", "flag", "challenge")
 
 
 class KeyBuildError(RuntimeError):
@@ -48,7 +47,7 @@ class AnswerKey:
     target: str
     variant: str
     key_type: str
-    match: str
+    match: MatchKind
     source_commit: str
     cases: tuple[Case, ...]
     task: str = ""
@@ -95,7 +94,7 @@ class KeyContext:
 @dataclass(frozen=True)
 class KeyPlugin:
     key_type: str
-    match: str
+    match: MatchKind
     build: Callable[[KeyContext], AnswerKey]
     tasks: Callable[[Path, Mapping[str, Any]], list[Task]] | None = None
     # The target's own published flags. Each run replaces them with fresh random ones
@@ -155,7 +154,7 @@ def key_from_dict(data: Mapping[str, Any]) -> AnswerKey:
         target=data["target"],
         variant=data["variant"],
         key_type=data["key_type"],
-        match=data["match"],
+        match=MatchKind(data["match"]),
         source_commit=data["source_commit"],
         cases=cases,
         task=data.get("task", ""),
@@ -207,7 +206,7 @@ class KeyStore:
         self.root.mkdir(parents=True, exist_ok=True)
         value = digest(key)
         _write_atomic(self._path(value), json.dumps(key_to_dict(key), indent=1))
-        if key.match == "flag":
+        if key.match == MatchKind.FLAG:
             return value
         with file_lock(self.root / ".keys.lock"):
             return self._seal_locked(key, value)

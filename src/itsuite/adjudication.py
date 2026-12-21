@@ -23,11 +23,11 @@ from typing import Any
 
 import yaml
 
+from itsuite.enums import MatchKind, Verdict
 from itsuite.findings import Finding
 from itsuite.keys.base import AnswerKey, Case, Location
 from itsuite.matching import MatchParams, match_findings
 
-VERDICTS = ("real", "not-real")
 ANY_VARIANT = "*"
 
 
@@ -45,7 +45,7 @@ class Decision:
     start_line: int | None
     end_line: int | None
     cwes: tuple[int, ...]
-    verdict: str
+    verdict: Verdict
     note: str
     by: str
     day: str
@@ -57,9 +57,10 @@ def file_for(root: Path, target: str) -> Path:
 
 
 def _decision(item: Mapping[str, Any], where: str) -> Decision:
-    verdict = str(item.get("verdict", ""))
-    if verdict not in VERDICTS:
-        raise AdjudicationError(f"{where}: verdict must be one of {VERDICTS}")
+    try:
+        verdict = Verdict(str(item.get("verdict", "")))
+    except ValueError as exc:
+        raise AdjudicationError(f"{where}: verdict must be one of {', '.join(Verdict)}") from exc
     if not item.get("by") or not (item.get("path") or item.get("token")):
         raise AdjudicationError(f"{where}: needs by, and a path or a token")
     return Decision(
@@ -84,23 +85,23 @@ def applicable(decisions: Sequence[Decision], variant: str, task: str) -> list[D
     return [d for d in decisions if d.variant in (ANY_VARIANT, variant) and d.task == task]
 
 
-def _key(decisions: Sequence[Decision], match: str) -> AnswerKey:
+def _key(decisions: Sequence[Decision], match: MatchKind) -> AnswerKey:
     cases = tuple(
         Case(
             d.entry_id,
-            d.verdict == "real",
+            d.verdict == Verdict.REAL,
             d.cwes,
             (Location(d.path, d.start_line, d.end_line, d.token),),
         )
         for d in decisions
-        if (match == "token") == bool(d.token)
+        if (match == MatchKind.TOKEN) == bool(d.token)
     )
     return AnswerKey("adjudicated", "", "adjudication", match, "", cases)
 
 
 def classify(
     decisions: Sequence[Decision], findings: Sequence[Finding], unmatched: Sequence[int],
-    match: str, paths: Sequence[str], params: MatchParams,
+    match: MatchKind, paths: Sequence[str], params: MatchParams,
 ) -> dict[str, int]:  # fmt: skip
     """Count the unmatched findings that land on a real or not-real decision."""
     pending = [
@@ -121,7 +122,7 @@ def url_token(url: str) -> str:
     return urllib.parse.urlparse(url).path or "/"
 
 
-def entry_from(row: Mapping[str, Any], run: Mapping[str, Any], verdict: str, note: str,
+def entry_from(row: Mapping[str, Any], run: Mapping[str, Any], verdict: Verdict, note: str,
                by: str, any_variant: bool, number: int) -> dict[str, Any]:  # fmt: skip
     live = bool(row.get("url")) and not row.get("source_path")
     entry: dict[str, Any] = {
@@ -129,7 +130,7 @@ def entry_from(row: Mapping[str, Any], run: Mapping[str, Any], verdict: str, not
         "variant": ANY_VARIANT if any_variant else run["variant"],
         "task": run.get("task") or "",
         "cwes": list(row.get("cwes") or []),
-        "verdict": verdict, "note": note, "by": by, "date": date.today().isoformat(),
+        "verdict": verdict.value, "note": note, "by": by, "date": date.today().isoformat(),
         "from_run": run["run_id"],
     }  # fmt: skip
     if live:
@@ -140,11 +141,9 @@ def entry_from(row: Mapping[str, Any], run: Mapping[str, Any], verdict: str, not
     return entry
 
 
-def mark(root: Path, run_dir: Path, indexes: Sequence[int], verdict: str, note: str, by: str,
+def mark(root: Path, run_dir: Path, indexes: Sequence[int], verdict: Verdict, note: str, by: str,
          any_variant: bool = False) -> list[str]:  # fmt: skip
     """Record a decision for each listed unmatched finding of a run; returns new ids."""
-    if verdict not in VERDICTS:
-        raise AdjudicationError(f"verdict must be one of {VERDICTS}")
     if not by.strip():
         raise AdjudicationError("say who decided (--by)")
     run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))

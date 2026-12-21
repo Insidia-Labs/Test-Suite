@@ -11,7 +11,8 @@ import pytest
 from conftest import SUITE_ROOT, write
 from itsuite import cli
 from itsuite.catalog import load_catalog, parse_source, parse_target, parse_tool, parse_view
-from itsuite.models import CatalogError, Integration, Mode
+from itsuite.enums import Integration, Mode
+from itsuite.models import CatalogError
 from itsuite.validate import validate
 
 COMMIT = "a" * 40
@@ -54,7 +55,7 @@ def test_every_pin_is_a_full_commit_or_digest() -> None:
     [
         ({"kind": "git", "url": "u", "commit": "main"}, "40-character"),
         ({"kind": "archive", "url": "u", "sha256": "abc"}, "64 hex"),
-        ({"kind": "svn", "url": "u"}, "git or archive"),
+        ({"kind": "svn", "url": "u"}, "source kind"),
         ({"kind": "git", "url": "u"}, "missing 'commit'"),
     ],
 )

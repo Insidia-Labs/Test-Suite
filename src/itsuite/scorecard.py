@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any
 
 from itsuite.catalog import Catalog
+from itsuite.enums import Contamination, Mode, ScoreGrouping
 from itsuite.metrics import Confusion, wilson
 
-GROUPINGS = ("capability", "level", "target")
 _RUN_KEY = ("tool", "target", "mode", "variant", "task")
 
 
@@ -71,16 +71,18 @@ def latest(
 LIVE_CAPABILITIES = ("web", "api", "graphql", "microservices", "llm-app", "agent", "mcp")
 
 
-def groups_for(score: Mapping[str, Any], catalog: Catalog, by: str) -> list[str]:
+def groups_for(score: Mapping[str, Any], catalog: Catalog, by: ScoreGrouping) -> list[str]:
     """Live runs group by what the target is (web, api...); every other mode by the mode
     itself (sast, secrets...), so a source scan never counts as a web result."""
     target = catalog.targets.get(str(score.get("target")))
-    contaminated = " (high contamination)" if score.get("contamination") == "high" else ""
-    if by == "level":
+    contaminated = (
+        " (high contamination)" if score.get("contamination") == Contamination.HIGH else ""
+    )
+    if by == ScoreGrouping.LEVEL:
         return [f"{score.get('level') or '?'}{contaminated}"]
-    if by == "target":
+    if by == ScoreGrouping.TARGET:
         return [f"{score.get('target')} {score.get('mode')}{contaminated}"]
-    if score.get("mode") != "dast":
+    if score.get("mode") != Mode.DAST:
         return [f"{score.get('mode')}{contaminated}"]
     caps = [c for c in (target.capabilities if target else ()) if c in LIVE_CAPABILITIES]
     return [f"{cap}{contaminated}" for cap in caps or ["web"]]
@@ -103,11 +105,10 @@ def _add(cell: Cell, score: Mapping[str, Any], recalls: Sequence[float]) -> None
         cell.has_cost = True
 
 
-def build(scores: Sequence[Mapping[str, Any]], catalog: Catalog, by: str = "capability",
+def build(scores: Sequence[Mapping[str, Any]], catalog: Catalog,
+          by: ScoreGrouping = ScoreGrouping.CAPABILITY,
           ) -> dict[str, dict[str, Cell]]:  # fmt: skip
     """tool -> group -> Cell."""
-    if by not in GROUPINGS:
-        raise ValueError(f"group by one of {GROUPINGS}")
     known = [s for s in scores if str(s.get("tool")) in catalog.tools]
     chosen, recalls = latest(known)
     table: dict[str, dict[str, Cell]] = {}
@@ -192,7 +193,7 @@ def upstream_rows(results_root: Path) -> list[str]:
             "|---|---|---|---|---|---|", *lines, ""]  # fmt: skip
 
 
-def markdown(table: Mapping[str, Mapping[str, Cell]], by: str, results_root: Path) -> str:
+def markdown(table: Mapping[str, Mapping[str, Cell]], by: ScoreGrouping, results_root: Path) -> str:
     out = [f"# Scorecard (by {by})", "",
            "Recall counts every case; precision and FP rate only cases with negatives. "
            "High-contamination rows are kept apart. Each run key counts once (its latest "

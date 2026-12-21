@@ -13,6 +13,7 @@ import yaml
 
 from itsuite import apt_pin, docker_ops
 from itsuite.docker_ops import ComposeProject, DockerError, Runner
+from itsuite.enums import TargetProtocol
 from itsuite.isolation import (
     EDGE_NETWORK,
     IsolationError,
@@ -37,7 +38,7 @@ class LiveTarget:
     host_ports: Mapping[Expose, int]
     networks: tuple[str, ...]
     base_path: str
-    scheme: str = "http"
+    scheme: TargetProtocol = TargetProtocol.HTTP
 
 
 def compose_file(runtime: Runtime, project_dir: Path, suite_root: Path) -> Path:
@@ -153,7 +154,9 @@ def start(
         docker_ops.compose_down(project, runner)
         raise
     networks = tuple(target_networks(isolated, project.name))
-    path = "" if runtime.protocol == "tcp" else runtime.base_path  # tcp:// URLs have no path
+    path = (
+        "" if runtime.protocol == TargetProtocol.TCP else runtime.base_path
+    )  # tcp:// URLs have no path
     return LiveTarget(project, base_url, root_url, exposes, host_ports, networks, path,
                       runtime.protocol)  # fmt: skip
 
@@ -161,7 +164,7 @@ def start(
 def _wait_ready(runtime: Runtime, port: int) -> tuple[str, str]:
     """(root URL, base URL) once the target answers: any HTTP status, or for a plain
     socket service, a greeting."""
-    if runtime.protocol == "tcp":
+    if runtime.protocol == TargetProtocol.TCP:
         url = f"tcp://127.0.0.1:{port}"
         if not docker_ops.wait_tcp("127.0.0.1", port):
             raise DockerError(f"{url} never greeted")

@@ -8,12 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from itsuite import adjudication
+from itsuite.enums import CweMode, MatchKind, OutputFormat, RunStatus
 from itsuite.findings import Finding, FindingsError, load_findings, sarif_incomplete
 from itsuite.keys.base import AnswerKey, KeyStore, SealError
 from itsuite.keys.flags import flag_found
 from itsuite.matching import CaseOutcome, MatchParams, MatchResult, match_findings, unresolved_path
 from itsuite.metrics import Confusion, by_category, mean_youden, total, wilson
-from itsuite.models import OutputFormat
 from itsuite.runner import SCORABLE
 from itsuite.view import load_path_map
 
@@ -100,15 +100,15 @@ def score_challenges(key: AnswerKey, before: Sequence[str], after: Sequence[str]
 def _score_body(
     run: Mapping[str, Any], run_dir: Path, key: AnswerKey, root: Path
 ) -> dict[str, Any]:
-    if key.match == "flag":
+    if key.match == MatchKind.FLAG:
         return score_flag(key, [run_dir / "out", run_dir / "stdout.log"])
-    if key.match == "challenge":
+    if key.match == MatchKind.CHALLENGE:
         observed = run.get("observations") or {}
         return score_challenges(key, observed.get("before", []), observed.get("after", []))
     fmt = OutputFormat(run["output_format"])
     output = run_dir / "out" / run["output_file"]
     findings = load_findings(output, fmt)
-    params = MatchParams(run["cwe_mode"], int(run["line_tolerance"]))
+    params = MatchParams(CweMode(run["cwe_mode"]), int(run["line_tolerance"]))
     path_map = load_path_map(Path(run.get("path_map") or run_dir / "path_map.json"))
     summary, result = score_findings(key, findings, params, path_map, run.get("roots", []))
     write_adjudication(run_dir / "adjudication.jsonl", findings, result.unmatched, result.paths)
@@ -139,9 +139,14 @@ def score_run(run_dir: Path, store: KeyStore, root: Path | None = None) -> dict[
             key = store.load(str(run["key_digest"]), str(run["key_name"]))
             score = {**head, "scored": True, **_score_body(run, run_dir, key, root)}
         except SealError as exc:
-            score = {**head, "scored": False, "status": "key-error", "reason": str(exc)}
+            score = {**head, "scored": False, "status": RunStatus.KEY_ERROR, "reason": str(exc)}
         except FindingsError as exc:
-            score = {**head, "scored": False, "status": "unreadable-output", "reason": str(exc)}
+            score = {
+                **head,
+                "scored": False,
+                "status": RunStatus.UNREADABLE_OUTPUT,
+                "reason": str(exc),
+            }
     score["cost"] = _cost(run_dir)
     (run_dir / "score.json").write_text(json.dumps(score, indent=1), encoding="utf-8")
     return score

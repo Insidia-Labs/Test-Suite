@@ -13,6 +13,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from itsuite.enums import SourceKind
 from itsuite.locks import file_lock
 from itsuite.models import Source
 
@@ -144,9 +145,9 @@ def fetch_archive(
 
 def fetch(source: Source, dest: Path, runner: Runner = subprocess.run) -> Path:
     """Fetch under a lock, so parallel runs of one target share one checkout safely."""
-    if source.kind not in ("git", "archive"):
+    if source.kind not in SourceKind:
         raise FetchError(f"unknown source kind {source.kind!r}")
     with file_lock(dest.parent / f".{dest.name}.lock"):
-        if source.kind == "git":
+        if source.kind == SourceKind.GIT:
             return fetch_git(source, dest, runner)
         return fetch_archive(source, dest)

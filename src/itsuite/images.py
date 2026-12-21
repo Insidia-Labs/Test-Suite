@@ -16,6 +16,7 @@ import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from itsuite.enums import InstallKind
 from itsuite.models import ToolSpec
 from itsuite.tools import ToolInstallError, bin_dir, commands
 
@@ -30,7 +31,7 @@ _SYSTEM_PACKAGES = "bash ca-certificates curl git"
 
 def image_tools(tools: Sequence[ToolSpec]) -> list[ToolSpec]:
     """The tools that go in the image: installable, and not Docker-based."""
-    return [t for t in tools if t.install is not None and t.install.kind != "docker"]
+    return [t for t in tools if t.install is not None and t.install.kind != InstallKind.DOCKER]
 
 
 def dockerfile(tools: Sequence[ToolSpec]) -> str:
@@ -42,7 +43,7 @@ def dockerfile(tools: Sequence[ToolSpec]) -> str:
     ]
     for tool in image_tools(tools):
         spec = tool.install
-        if spec is None or spec.kind != "pip":
+        if spec is None or spec.kind != InstallKind.PIP:
             continue
         venv = f"/opt/itsuite/{tool.id}"
         packages = " ".join(shlex.quote(p) for p in spec.packages)
@@ -60,7 +61,7 @@ def build_context(tools: Sequence[ToolSpec], cache: Path, dest: Path) -> Path:
         shutil.rmtree(dest)
     (dest / "bin").mkdir(parents=True)
     for tool in image_tools(tools):
-        if tool.install is None or tool.install.kind == "pip":
+        if tool.install is None or tool.install.kind == InstallKind.PIP:
             continue
         for name in commands(tool):
             source = bin_dir(cache) / name

@@ -13,9 +13,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from itsuite.enums import Mode, OutputFormat, RunStatus
 from itsuite.findings import FindingsError, load_findings
-from itsuite.models import Mode, OutputFormat, ToolSpec
-from itsuite.runner import OK, clean_env, execute, final_status, render_command
+from itsuite.models import ToolSpec
+from itsuite.runner import clean_env, execute, final_status, render_command
 from itsuite.tools import bin_dir
 
 SCORED_FORMATS = (OutputFormat.SARIF, OutputFormat.TRUFFLEHOG, OutputFormat.NUCLEI)
@@ -23,7 +24,7 @@ SCORED_FORMATS = (OutputFormat.SARIF, OutputFormat.TRUFFLEHOG, OutputFormat.NUCL
 
 @dataclass(frozen=True)
 class CheckResult:
-    status: str
+    status: RunStatus
     findings: int | None
     out_dir: Path
     reported_version: str
@@ -59,14 +60,14 @@ def check(tool: ToolSpec, mode: Mode, root: Path, source: str = "", url: str = "
     output = out_dir / tool_mode.output_file if tool_mode.output in SCORED_FORMATS else None
     status = final_status(result, output)
     version = _read_version(out_dir)
-    if status != OK or output is None:
+    if status != RunStatus.OK or output is None:
         detail = (work / "stderr.log").read_text(encoding="utf-8", errors="replace")[-600:]
         return CheckResult(status, None, out_dir, version, detail.strip())
     try:
         count = len(load_findings(output, tool_mode.output))
     except FindingsError as exc:
-        return CheckResult("unreadable-output", None, out_dir, version, str(exc))
-    return CheckResult(OK, count, out_dir, version)
+        return CheckResult(RunStatus.UNREADABLE_OUTPUT, None, out_dir, version, str(exc))
+    return CheckResult(RunStatus.OK, count, out_dir, version)
 
 
 def clear_checks(root: Path) -> None:

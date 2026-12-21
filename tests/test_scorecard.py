@@ -6,11 +6,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 from conftest import SUITE_ROOT, write
 from itsuite import scorecard
 from itsuite.catalog import load_catalog
+from itsuite.enums import ScoreGrouping
 
 CATALOG = load_catalog(SUITE_ROOT)
 
@@ -46,10 +45,8 @@ def test_grouping_keeps_contamination_apart_and_live_by_capability() -> None:
     vampi = _score("2", tool="zap", target="vampi", mode="dast", negatives=6)
     table = scorecard.build([dvwa, vampi], CATALOG)
     assert set(table["zap"]) == {"web (high contamination)", "api"}
-    assert scorecard.groups_for(dvwa, CATALOG, "level") == ["L2 (high contamination)"]
-    assert scorecard.groups_for(vampi, CATALOG, "target") == ["vampi dast"]
-    with pytest.raises(ValueError):
-        scorecard.build([], CATALOG, "colour")
+    assert scorecard.groups_for(dvwa, CATALOG, ScoreGrouping.LEVEL) == ["L2 (high contamination)"]
+    assert scorecard.groups_for(vampi, CATALOG, ScoreGrouping.TARGET) == ["vampi dast"]
 
 
 def test_precision_only_from_runs_with_negatives_and_unknown_tools_dropped() -> None:

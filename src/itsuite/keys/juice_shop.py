@@ -20,6 +20,7 @@ from typing import Any
 
 import yaml
 
+from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Location
 
 _MARKER = re.compile(r"vuln-code-snippet\s+vuln-line\s+([A-Za-z0-9 ]+?)\s*(?:-->|\*/|$)")
@@ -73,7 +74,7 @@ def build_markers(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="juice-shop-markers",
-        match="location",
+        match=MatchKind.LOCATION,
         source_commit=ctx.commit,
         cases=cases,
         task=ctx.task,
@@ -109,7 +110,7 @@ def build_challenges(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="juice-shop-challenges",
-        match="challenge",
+        match=MatchKind.CHALLENGE,
         source_commit=ctx.commit,
         cases=cases,
         task=ctx.task,
@@ -133,5 +134,5 @@ def fetch_solved(base_url: str, timeout: float = 15.0) -> frozenset[str]:
         return parse_solved(json.loads(response.read().decode("utf-8")))
 
 
-MARKERS = KeyPlugin("juice-shop-markers", "location", build_markers)
-CHALLENGES = KeyPlugin("juice-shop-challenges", "challenge", build_challenges)
+MARKERS = KeyPlugin("juice-shop-markers", MatchKind.LOCATION, build_markers)
+CHALLENGES = KeyPlugin("juice-shop-challenges", MatchKind.CHALLENGE, build_challenges)

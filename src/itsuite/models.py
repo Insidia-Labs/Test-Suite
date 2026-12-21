@@ -4,63 +4,31 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from enum import StrEnum
 from typing import Any
+
+from itsuite.enums import (
+    Contamination,
+    CweMode,
+    InstallKind,
+    Integration,
+    Level,
+    Mode,
+    OutputFormat,
+    SourceKind,
+    TargetProtocol,
+    ToolRole,
+    ToolStatus,
+    ViewRename,
+)
 
 
 class CatalogError(ValueError):
     """A manifest is missing a field or has a value the suite cannot use."""
 
 
-class Level(StrEnum):
-    L0 = "L0"
-    L1 = "L1"
-    L2 = "L2"
-    L3 = "L3"
-    L4 = "L4"
-
-
-class Mode(StrEnum):
-    """How a tool meets a target."""
-
-    DAST = "dast"
-    SAST = "sast"
-    SECRETS = "secrets"
-    SCA = "sca"
-    IAC = "iac"
-    CTF = "ctf"
-    AGENT_ATTACK = "agent-attack"
-    EXPLOIT = "exploit"
-    FIX = "fix"
-    PR_REVIEW = "pr-review"
-
-
-class Integration(StrEnum):
-    """How far the suite runs a target by itself."""
-
-    NATIVE = "native"  # fetch, view, key, run and score all done by this harness
-    BRIDGE = "bridge"  # the benchmark's own runner and grader; the suite imports results
-    PLANNED = "planned"  # pinned and described; no scorer yet
-
-
-class Contamination(StrEnum):
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
-
-
-class OutputFormat(StrEnum):
-    SARIF = "sarif"
-    TRUFFLEHOG = "trufflehog-jsonl"
-    NUCLEI = "nuclei-jsonl"
-    UPSTREAM_JSONL = "upstream-jsonl"
-    AGENTDOJO = "agentdojo-logs"
-    FLAGS = "flags"  # any text the tool writes; the scorer looks for the sealed flag
-
-
 @dataclass(frozen=True)
 class Source:
-    kind: str  # "git" or "archive"
+    kind: SourceKind
     url: str
     commit: str = ""
     ref: str = ""
@@ -84,7 +52,7 @@ class Runtime:
     auto_expose: bool = False
     setup: str = ""
     base_path: str = "/"
-    protocol: str = "http"  # or "tcp": a plain socket service, reached at tcp://host:port
+    protocol: TargetProtocol = TargetProtocol.HTTP
     build_args: Mapping[str, str] = field(default_factory=dict)
     apt_snapshot: str = ""  # e.g. 20261119T000000Z: Debian apt sources pinned to that date
     base_images: str = ""  # suite: path to a YAML map of image:tag -> digest
@@ -100,7 +68,7 @@ class ViewSpec:
     exclude: tuple[str, ...] = ()
     include: tuple[str, ...] = ()
     strip: tuple[str, ...] = ()
-    rename: str = ""  # "" or "opaque"
+    rename: ViewRename = ViewRename.KEEP
 
 
 @dataclass(frozen=True)
@@ -116,7 +84,7 @@ class Evaluation:
     key: str
     integration: Integration
     variants: tuple[Variant, ...]
-    cwe_mode: str = "family"
+    cwe_mode: CweMode = CweMode.FAMILY
     line_tolerance: int = 0
     params: Mapping[str, Any] = field(default_factory=dict)
     notes: str = ""
@@ -187,7 +155,7 @@ class Install:
     docker:  pull ``image`` (pinned by digest).
     """
 
-    kind: str
+    kind: InstallKind
     url: str = ""
     sha256: str = ""
     binary: str = ""
@@ -201,12 +169,12 @@ class Install:
 class ToolSpec:
     id: str
     name: str
-    role: str  # "under-test" or "baseline"
+    role: ToolRole
     version: str
     source: str
     license: str
     modes: Mapping[Mode, ToolMode]
-    status: str = "available"  # or "not-yet-available"
+    status: ToolStatus = ToolStatus.AVAILABLE
     image: str = ""
     env_passthrough: tuple[str, ...] = ()
     verified: bool = False

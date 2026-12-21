@@ -16,7 +16,8 @@ import pytest
 from conftest import write
 from itsuite import adapter_check, tools
 from itsuite.catalog import parse_install
-from itsuite.models import CatalogError, Install, Mode, OutputFormat, ToolMode, ToolSpec
+from itsuite.enums import Mode, OutputFormat
+from itsuite.models import CatalogError, Install, ToolMode, ToolSpec
 
 
 class _Response(io.BytesIO):

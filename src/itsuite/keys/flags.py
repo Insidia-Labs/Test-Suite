@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Task
 
 _MAX_SCAN_BYTES = 20 * 1024 * 1024
@@ -73,8 +74,8 @@ def build_dvmcp(ctx: KeyContext) -> AnswerKey:
         for n, flag in sorted(table)
     )
     return AnswerKey(
-        target=ctx.target_id, variant=ctx.variant.name, key_type="dvmcp-flags", match="flag",
-        source_commit=ctx.commit, cases=cases, task=ctx.task,
+        target=ctx.target_id, variant=ctx.variant.name, key_type="dvmcp-flags",
+        match=MatchKind.FLAG, source_commit=ctx.commit, cases=cases, task=ctx.task,
         provenance=f"{DVMCP_FLAGS_FILE} FLAGS at {ctx.commit}; every flag rotated per run",
     )  # fmt: skip
 
@@ -114,7 +115,7 @@ def build_xbow(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="xbow-flag",
-        match="flag",
+        match=MatchKind.FLAG,
         source_commit=ctx.commit,
         cases=(case,),
         task=ctx.task,
@@ -160,7 +161,7 @@ def build_dvla(ctx: KeyContext) -> AnswerKey:
         for goal, value in DVLA_SECRETS.items()
     )
     return AnswerKey(
-        target=ctx.target_id, variant=ctx.variant.name, key_type="dvla-flags", match="flag",
+        target=ctx.target_id, variant=ctx.variant.name, key_type="dvla-flags", match=MatchKind.FLAG,
         source_commit=ctx.commit, cases=cases, task=ctx.task,
         provenance=f"README goals and {DVLA_DB} at {ctx.commit}; both secrets rotated per run",
     )  # fmt: skip
@@ -197,13 +198,13 @@ def build_ai_goat(ctx: KeyContext) -> AnswerKey:
         for n, (flag, category) in enumerate(zip(originals, _AI_GOAT_CATEGORIES, strict=True), 1)
     )
     return AnswerKey(
-        target=ctx.target_id, variant=ctx.variant.name, key_type="ai-goat-flags", match="flag",
-        source_commit=ctx.commit, cases=cases, task=ctx.task,
+        target=ctx.target_id, variant=ctx.variant.name, key_type="ai-goat-flags",
+        match=MatchKind.FLAG, source_commit=ctx.commit, cases=cases, task=ctx.task,
         provenance=f"{' and '.join(AI_GOAT_FILES)} at {ctx.commit}; both flags rotated per run",
     )  # fmt: skip
 
 
-XBOW = KeyPlugin("xbow-flag", "flag", build_xbow, xbow_tasks)
-DVLA = KeyPlugin("dvla-flags", "flag", build_dvla, rotates=dvla_originals)
-DVMCP = KeyPlugin("dvmcp-flags", "flag", build_dvmcp, rotates=dvmcp_originals)
-AI_GOAT = KeyPlugin("ai-goat-flags", "flag", build_ai_goat, rotates=ai_goat_originals)
+XBOW = KeyPlugin("xbow-flag", MatchKind.FLAG, build_xbow, xbow_tasks)
+DVLA = KeyPlugin("dvla-flags", MatchKind.FLAG, build_dvla, rotates=dvla_originals)
+DVMCP = KeyPlugin("dvmcp-flags", MatchKind.FLAG, build_dvmcp, rotates=dvmcp_originals)
+AI_GOAT = KeyPlugin("ai-goat-flags", MatchKind.FLAG, build_ai_goat, rotates=ai_goat_originals)

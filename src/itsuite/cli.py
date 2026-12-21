@@ -26,10 +26,19 @@ from itsuite import (
 )
 from itsuite import prepare as prepare_step
 from itsuite.catalog import Catalog, load_catalog
+from itsuite.enums import (
+    Integration,
+    Mode,
+    PinStatus,
+    RunStatus,
+    ScoreGrouping,
+    ToolStatus,
+    Verdict,
+)
 from itsuite.fetch import FetchError, fetch
 from itsuite.keys import REGISTRY
 from itsuite.keys.base import KeyBuildError, SealError
-from itsuite.models import CatalogError, Integration, Mode, Profile
+from itsuite.models import CatalogError, Profile
 from itsuite.orchestrate import RunError, RunRequest, SuitePaths, docker_available
 from itsuite.orchestrate import run as run_one
 from itsuite.report import load_scores, markdown
@@ -107,7 +116,7 @@ def cmd_fetch(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
 
 def _request(args: argparse.Namespace, catalog: Catalog, profile: Profile | None) -> RunRequest:
     tool = catalog.tools[args.tool]
-    if tool.status != "available":
+    if tool.status != ToolStatus.AVAILABLE:
         raise RunError(f"{tool.id} is {tool.status}; see catalog/tools/{tool.id}.yaml")
     return RunRequest(
         tool=tool,
@@ -307,13 +316,14 @@ def cmd_check_adapter(args: argparse.Namespace, catalog: Catalog, paths: SuitePa
           f"version: {result.reported_version or '?'}; output: {result.out_dir}")  # fmt: skip
     if result.detail:
         print(result.detail, file=sys.stderr)
-    return 0 if result.status == "ok" else 1
+    return 0 if result.status == RunStatus.OK else 1
 
 
 def cmd_scorecard(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     root = Path(args.results) if args.results else paths.results
-    table = scorecard.build(load_scores(root), catalog, args.by)
-    text = scorecard.markdown(table, args.by, root)
+    by = ScoreGrouping(args.by)
+    table = scorecard.build(load_scores(root), catalog, by)
+    text = scorecard.markdown(table, by, root)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
         print(f"wrote {args.out}")
@@ -332,7 +342,10 @@ def _run_dir(paths: SuitePaths, run_id: str) -> Path:
 def cmd_adjudicate(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     run_dir = _run_dir(paths, args.run)
     if args.action == "mark":
-        ids = adjudication.mark(paths.root, run_dir, args.index, args.verdict, args.note or "",
+        if args.verdict is None:
+            raise RunError("mark needs --verdict")
+        verdict = Verdict(args.verdict)
+        ids = adjudication.mark(paths.root, run_dir, args.index, verdict, args.note or "",
                                 args.by or "", args.any_variant)  # fmt: skip
         print(f"recorded {', '.join(ids)}; run `itsuite rescore --all` to apply")
         return 0
@@ -387,7 +400,7 @@ def cmd_lock(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> i
         for problem in problems:
             pin = problem.pin
             print(f"{problem.status}: {pin.kind} {pin.ref} ({pin.used_by}): {problem.detail}")
-        gone = sum(p.status == "missing" for p in problems)
+        gone = sum(p.status == PinStatus.MISSING for p in problems)
         print(f"{len(pins)} pins checked: {gone} gone upstream, {len(problems) - gone} not checked")
         return 1 if problems else 0
     changes = lock.stale(paths.root, pins)
@@ -470,7 +483,7 @@ def build_parser() -> argparse.ArgumentParser:
     ad.add_argument("action", choices=["show", "mark"])
     ad.add_argument("run")
     ad.add_argument("index", type=int, nargs="*")
-    ad.add_argument("--verdict", choices=adjudication.VERDICTS)
+    ad.add_argument("--verdict", choices=[v.value for v in Verdict])
     ad.add_argument("--note")
     ad.add_argument("--by", help="who decided")
     ad.add_argument("--any-variant", action="store_true", help="applies to every variant")
@@ -481,7 +494,9 @@ def build_parser() -> argparse.ArgumentParser:
     md.add_argument("action", choices=["install", "serve", "status", "stop"])
     md.add_argument("model", nargs="?")
     sc = sub.add_parser("scorecard", help="per-tool scorecard and comparison")
-    sc.add_argument("--by", choices=scorecard.GROUPINGS, default="capability")
+    sc.add_argument(
+        "--by", choices=[g.value for g in ScoreGrouping], default=ScoreGrouping.CAPABILITY.value
+    )
     sc.add_argument("--results")
     sc.add_argument("--out", help="write Markdown here instead of printing it")
     rep = sub.add_parser("report", help="summarize scored runs")

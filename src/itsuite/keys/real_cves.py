@@ -24,6 +24,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from itsuite.enums import MatchKind, SourceKind
 from itsuite.keys.base import (
     AnswerKey,
     Case,
@@ -48,7 +49,7 @@ def _csv(path: Path) -> list[dict[str, str]]:
 
 def _git(url: str, commit: str) -> Source:
     clean = url.removesuffix("/")
-    return Source("git", clean if clean.endswith(".git") else clean + ".git", commit)
+    return Source(SourceKind.GIT, clean if clean.endswith(".git") else clean + ".git", commit)
 
 
 def _int(value: str) -> int | None:
@@ -139,7 +140,7 @@ def build_cwe_bench(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="cwe-bench-java",
-        match="location",
+        match=MatchKind.LOCATION,
         source_commit=ctx.commit,
         cases=(case,),
         task=ctx.task,
@@ -198,7 +199,7 @@ def build_ossf(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="ossf-cve",
-        match="location",
+        match=MatchKind.LOCATION,
         source_commit=ctx.commit,
         cases=(case,),
         task=ctx.task,
@@ -206,5 +207,5 @@ def build_ossf(ctx: KeyContext) -> AnswerKey:
     )
 
 
-CWE_BENCH_JAVA = KeyPlugin("cwe-bench-java", "location", build_cwe_bench, cwe_bench_tasks)
-OSSF_CVE = KeyPlugin("ossf-cve", "location", build_ossf, ossf_tasks)
+CWE_BENCH_JAVA = KeyPlugin("cwe-bench-java", MatchKind.LOCATION, build_cwe_bench, cwe_bench_tasks)
+OSSF_CVE = KeyPlugin("ossf-cve", MatchKind.LOCATION, build_ossf, ossf_tasks)

@@ -12,7 +12,8 @@ import pytest
 from conftest import write
 from itsuite import prepare
 from itsuite.catalog import parse_prepare
-from itsuite.models import CatalogError, Contamination, Level, Prepare, Source, TargetSpec
+from itsuite.enums import Contamination, Level
+from itsuite.models import CatalogError, Prepare, Source, TargetSpec
 
 IMAGE = "python:3.11@sha256:" + "0" * 64
 

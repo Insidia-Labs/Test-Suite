@@ -12,14 +12,10 @@ import pytest
 from conftest import write
 from itsuite import live, orchestrate
 from itsuite.docker_ops import ComposeProject, DockerError
+from itsuite.enums import Contamination, Integration, Level, Mode, OutputFormat
 from itsuite.models import (
-    Contamination,
     Evaluation,
     Expose,
-    Integration,
-    Level,
-    Mode,
-    OutputFormat,
     Runtime,
     Source,
     TargetSpec,

@@ -10,8 +10,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from itsuite.catalog import Catalog
+from itsuite.enums import Integration, Mode, ToolStatus
 from itsuite.keys import REGISTRY, UPSTREAM_KEYS
-from itsuite.models import Integration, Mode, TargetSpec
+from itsuite.models import TargetSpec
 
 LIVE_MODES = frozenset({Mode.DAST, Mode.CTF, Mode.EXPLOIT})
 
@@ -65,6 +66,6 @@ def validate(catalog: Catalog, root: Path) -> list[str]:
     problems = [p for t in catalog.targets.values() for p in _target_problems(t, root)]
     problems += _profile_problems(catalog)
     for tool in catalog.tools.values():
-        if tool.status == "available" and not tool.modes:
+        if tool.status == ToolStatus.AVAILABLE and not tool.modes:
             problems.append(f"tool {tool.id}: available but declares no modes")
     return problems

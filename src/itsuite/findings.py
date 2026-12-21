@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from itsuite.cwe import extract_cwes
-from itsuite.models import OutputFormat
+from itsuite.enums import OutputFormat
 
 
 class FindingsError(ValueError):

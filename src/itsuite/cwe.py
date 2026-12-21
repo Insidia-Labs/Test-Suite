@@ -12,6 +12,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+from itsuite.enums import CweMode
+
 _CWE_RE = re.compile(r"(?i)\bcwe[-_ /:]?0*(\d{1,4})\b")
 
 # child -> parents (ChildOf, CWE-1000 view)
@@ -40,8 +42,6 @@ CWE_CHILD_OF: dict[int, tuple[int, ...]] = {
     204: (203,),  # response discrepancy < observable discrepancy
     328: (326, 327),  # weak hash < inadequate strength, broken or risky algorithm
 }
-
-CWE_MODES = ("strict", "family", "any")
 
 
 def parse_cwe(text: str) -> int | None:
@@ -77,18 +77,16 @@ def related(first: int, second: int) -> bool:
     return first == second or first in ancestors(second) or second in ancestors(first)
 
 
-def compatible(case_cwes: Iterable[int], finding_cwes: Iterable[int], mode: str) -> bool:
+def compatible(case_cwes: Iterable[int], finding_cwes: Iterable[int], mode: CweMode) -> bool:
     """Whether a finding's CWEs satisfy a case's CWEs under the given mode.
 
     A case with no CWEs accepts any finding. A finding with no CWE only matches in
     "any" mode, so a tool can't collect hits by leaving CWEs out.
     """
-    if mode not in CWE_MODES:
-        raise ValueError(f"unknown cwe mode {mode!r}; use one of {CWE_MODES}")
     wanted = tuple(case_cwes)
     reported = tuple(finding_cwes)
-    if mode == "any" or not wanted:
+    if mode == CweMode.ANY or not wanted:
         return True
-    if mode == "strict":
+    if mode == CweMode.STRICT:
         return any(cwe in wanted for cwe in reported)
     return any(related(a, b) for a in wanted for b in reported)
