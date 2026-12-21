@@ -29,6 +29,7 @@ from itsuite.keys.base import AnswerKey, Case, Location, digest
                 "harness-error",
                 "key-error",
                 "unreadable-output",
+                "incomplete",
             },
         ),
         (enums.MatchKind, {"token", "location", "flag", "challenge"}),

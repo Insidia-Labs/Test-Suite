@@ -67,6 +67,7 @@ class RunStatus(StrEnum):
     HARNESS_ERROR = "harness-error"  # the harness itself raised (profile runs)
     KEY_ERROR = "key-error"  # the sealed answer key is missing or changed
     UNREADABLE_OUTPUT = "unreadable-output"  # the tool's output can't be parsed
+    INCOMPLETE = "incomplete"  # the harness stopped before writing run.json
 
 
 class MatchKind(StrEnum):

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import write
+from conftest import run_json, write
 from itsuite import adjudication
 from itsuite.enums import MatchKind, Verdict
 from itsuite.findings import Finding
@@ -17,7 +17,7 @@ def _run(root: Path, rows: list[dict[str, object]], variant: str = "low") -> Pat
     write(
         run_dir,
         "run.json",
-        json.dumps({"run_id": "r1", "target": "dvwa", "variant": variant, "task": ""}),
+        run_json(run_id="r1", target="dvwa", variant=variant),
     )
     write(run_dir, "adjudication.jsonl", "\n".join(json.dumps(r) for r in rows) + "\n")
     return run_dir

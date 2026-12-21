@@ -5,6 +5,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from itsuite.enums import RunStatus
+from itsuite.records import RUN_FILE, SCORE_FILE, Score, load_run, score_head
+
 _COLUMNS = (
     "run",
     "tool",
@@ -27,19 +30,17 @@ _COLUMNS = (
 )
 
 
-def load_scores(results_root: Path) -> list[dict[str, Any]]:
+def load_scores(results_root: Path) -> list[Score]:
     """Every run folder. One without score.json (the harness stopped before scoring) is
     listed as not scored instead of disappearing from the report."""
-    scores = []
+    scores: list[Score] = []
     for run_dir in sorted(p for p in results_root.glob("*") if p.is_dir()):
-        score_path, run_path = run_dir / "score.json", run_dir / "run.json"
-        if score_path.exists():
-            scores.append(json.loads(score_path.read_text(encoding="utf-8")))
-        elif run_path.exists():
-            run = json.loads(run_path.read_text(encoding="utf-8"))
-            scores.append({**run, "scored": False, "status": run.get("status", "incomplete")})
+        if (run_dir / SCORE_FILE).exists():
+            scores.append(json.loads((run_dir / SCORE_FILE).read_text(encoding="utf-8")))
+        elif (run_dir / RUN_FILE).exists():
+            scores.append({**score_head(load_run(run_dir)), "scored": False})
         else:
-            scores.append({"run_id": run_dir.name, "scored": False, "status": "incomplete"})
+            scores.append({"run_id": run_dir.name, "scored": False, "status": RunStatus.INCOMPLETE})
     return scores
 
 
@@ -53,8 +54,8 @@ def _fmt(value: Any) -> str:
     return str(value)
 
 
-def row(score: Mapping[str, Any]) -> dict[str, Any]:
-    overall = score.get("overall") or {}
+def row(score: Score) -> dict[str, Any]:
+    overall: Mapping[str, object] = score.get("overall") or {}
     youden = score.get("youden_mean_of_categories")
     return {
         "run": str(score.get("run_id") or "")[:16],
@@ -80,7 +81,7 @@ def row(score: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def markdown(scores: Sequence[Mapping[str, Any]]) -> str:
+def markdown(scores: Sequence[Score]) -> str:
     if not scores:
         return "No scored runs yet.\n"
     rows = sorted(
@@ -95,7 +96,7 @@ def markdown(scores: Sequence[Mapping[str, Any]]) -> str:
     return "\n".join(lines) + "\n" + ("\n" + "\n".join(notes) + "\n" if notes else "")
 
 
-def _notes(scores: Iterable[Mapping[str, Any]]) -> list[str]:
+def _notes(scores: Iterable[Score]) -> list[str]:
     items = list(scores)
     notes = []
     if any(s.get("contamination") == "high" for s in items):

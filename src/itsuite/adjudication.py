@@ -25,6 +25,7 @@ from itsuite.enums import MatchKind, Verdict
 from itsuite.findings import Finding
 from itsuite.keys.base import AnswerKey, Case, Location
 from itsuite.matching import MatchParams, match_findings
+from itsuite.records import Adjudicated, RunRecord, load_run
 
 ANY_VARIANT = "*"
 
@@ -107,7 +108,7 @@ def classify(
     match: MatchKind,
     paths: Sequence[str],
     params: MatchParams,
-) -> dict[str, int]:
+) -> Adjudicated:
     """Count the unmatched findings that land on a real or not-real decision."""
     pending = [
         replace(findings[i], path=paths[i]) if i < len(paths) else findings[i] for i in unmatched
@@ -132,7 +133,7 @@ def url_token(url: str) -> str:
 
 def entry_from(
     row: Mapping[str, Any],
-    run: Mapping[str, Any],
+    run: RunRecord,
     verdict: Verdict,
     note: str,
     by: str,
@@ -141,15 +142,15 @@ def entry_from(
 ) -> dict[str, Any]:
     live = bool(row.get("url")) and not row.get("source_path")
     entry: dict[str, Any] = {
-        "id": f"{run['target']}-{number}",
-        "variant": ANY_VARIANT if any_variant else run["variant"],
-        "task": run.get("task") or "",
+        "id": f"{run.target}-{number}",
+        "variant": ANY_VARIANT if any_variant else run.variant,
+        "task": run.task,
         "cwes": list(row.get("cwes") or []),
         "verdict": verdict.value,
         "note": note,
         "by": by,
         "date": date.today().isoformat(),
-        "from_run": run["run_id"],
+        "from_run": run.run_id,
     }
     if live:
         entry["token"] = url_token(str(row["url"]))
@@ -174,14 +175,14 @@ def mark(
     """Record a decision for each listed unmatched finding of a run; returns new ids."""
     if not by.strip():
         raise AdjudicationError("say who decided (--by)")
-    run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    run = load_run(run_dir)
     rows = {int(r["index"]): r for r in pending_rows(run_dir)}
     missing = [i for i in indexes if i not in rows]
     if missing:
         raise AdjudicationError(f"no unmatched finding with index {missing} in this run")
-    path = file_for(root, run["target"])
+    path = file_for(root, run.target)
     data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None
-    data = data or {"target": run["target"], "entries": []}
+    data = data or {"target": run.target, "entries": []}
     start = len(data["entries"]) + 1
     new = [
         entry_from(rows[i], run, verdict, note, by, any_variant, start + n)

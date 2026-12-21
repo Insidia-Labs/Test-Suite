@@ -3,10 +3,25 @@
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from typing import TypedDict
 
 from itsuite.matching import CaseOutcome
 
 Z_95 = 1.959963984540054
+
+
+class Rates(TypedDict):
+    """Confusion counts and the ratios built on them, as score.json holds them."""
+
+    tp: int
+    fp: int
+    fn: int
+    tn: int
+    precision: float | None
+    recall: float | None
+    fpr: float | None
+    f1: float | None
+    youden: float | None
 
 
 @dataclass(frozen=True)
@@ -46,7 +61,7 @@ class Confusion:
         r, f = self.recall, self.fpr
         return None if r is None or f is None else r - f
 
-    def to_dict(self) -> dict[str, float | int | None]:
+    def to_dict(self) -> Rates:
         return {
             "tp": self.tp,
             "fp": self.fp,

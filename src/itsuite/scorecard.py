@@ -13,13 +13,11 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from itsuite.catalog import Catalog
 from itsuite.enums import Contamination, Mode, ScoreGrouping
 from itsuite.metrics import Confusion, wilson
-
-_RUN_KEY = ("tool", "target", "mode", "variant", "task")
+from itsuite.records import Score
 
 
 @dataclass
@@ -35,24 +33,26 @@ class Cell:
     adjudicated: dict[str, int] = field(default_factory=dict)
 
 
-def _confusion(score: Mapping[str, Any]) -> Confusion:
-    overall = score.get("overall") or {}
-    return Confusion(*(int(overall.get(k) or 0) for k in ("tp", "fp", "fn", "tn")))
+def _confusion(score: Score) -> Confusion:
+    rates = score.get("overall")
+    return Confusion(rates["tp"], rates["fp"], rates["fn"], rates["tn"]) if rates else Confusion()
 
 
-def _key(score: Mapping[str, Any]) -> tuple[str, ...]:
-    return tuple(str(score.get(k) or "") for k in _RUN_KEY)
+def _key(score: Score) -> tuple[str, ...]:
+    """One key per tool, target, mode, variant and task: repeats of a run share it."""
+    fields = ("tool", "target", "mode", "variant", "task")
+    return tuple(str(score.get(name) or "") for name in fields)
 
 
 RunKey = tuple[str, ...]
 
 
 def latest(
-    scores: Iterable[Mapping[str, Any]],
-) -> tuple[dict[RunKey, Mapping[str, Any]], dict[RunKey, list[float]]]:
+    scores: Iterable[Score],
+) -> tuple[dict[RunKey, Score], dict[RunKey, list[float]]]:
     """The latest scored run per key (a sealed run beats any unsealed one, since sealed
     numbers are the ones to publish), and every repeat's recall per key."""
-    chosen: dict[tuple[str, ...], Mapping[str, Any]] = {}
+    chosen: dict[tuple[str, ...], Score] = {}
     recalls: dict[tuple[str, ...], list[float]] = {}
     for score in sorted(scores, key=lambda s: str(s.get("run_id") or "")):
         if not score.get("scored"):
@@ -60,7 +60,8 @@ def latest(
         key = _key(score)
         if key not in chosen or score.get("sealed") or not chosen[key].get("sealed"):
             chosen[key] = score
-        recall = (score.get("overall") or {}).get("recall")
+        rates = score.get("overall")
+        recall = rates["recall"] if rates else None
         if recall is not None:
             recalls.setdefault(key, []).append(float(recall))
     return chosen, recalls
@@ -69,7 +70,7 @@ def latest(
 LIVE_CAPABILITIES = ("web", "api", "graphql", "microservices", "llm-app", "agent", "mcp")
 
 
-def groups_for(score: Mapping[str, Any], catalog: Catalog, by: ScoreGrouping) -> list[str]:
+def groups_for(score: Score, catalog: Catalog, by: ScoreGrouping) -> list[str]:
     """Live runs group by what the target is (web, api...); every other mode by the mode
     itself (sast, secrets...), so a source scan never counts as a web result."""
     target = catalog.targets.get(str(score.get("target")))
@@ -86,7 +87,7 @@ def groups_for(score: Mapping[str, Any], catalog: Catalog, by: ScoreGrouping) ->
     return [f"{cap}{contaminated}" for cap in caps or ["web"]]
 
 
-def _add(cell: Cell, score: Mapping[str, Any], recalls: Sequence[float]) -> None:
+def _add(cell: Cell, score: Score, recalls: Sequence[float]) -> None:
     confusion = _confusion(score)
     cell.runs += 1
     cell.sealed += 1 if score.get("sealed") else 0
@@ -96,7 +97,9 @@ def _add(cell: Cell, score: Mapping[str, Any], recalls: Sequence[float]) -> None
     if len(recalls) > 1:
         cell.recalls += [min(recalls), max(recalls)]
     for name, count in (score.get("adjudicated") or {}).items():
-        cell.adjudicated[name] = cell.adjudicated.get(name, 0) + int(count)
+        cell.adjudicated[name] = cell.adjudicated.get(name, 0) + (
+            count if isinstance(count, int) else 0
+        )
     cost = (score.get("cost") or {}).get("usd")
     if isinstance(cost, (int, float)):
         cell.cost_usd += float(cost)
@@ -104,7 +107,7 @@ def _add(cell: Cell, score: Mapping[str, Any], recalls: Sequence[float]) -> None
 
 
 def build(
-    scores: Sequence[Mapping[str, Any]],
+    scores: Sequence[Score],
     catalog: Catalog,
     by: ScoreGrouping = ScoreGrouping.CAPABILITY,
 ) -> dict[str, dict[str, Cell]]:

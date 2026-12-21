@@ -5,9 +5,8 @@ import json
 import os
 import random
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
 from itsuite import (
     FREEZE_DATE,
@@ -39,6 +38,7 @@ from itsuite.keys.base import KeyBuildError, SealError
 from itsuite.models import CatalogError, Profile
 from itsuite.orchestrate import RunError, RunRequest, SuitePaths, docker_available
 from itsuite.orchestrate import run as run_one
+from itsuite.records import Score
 from itsuite.report import load_scores, markdown
 from itsuite.scoring import score_run
 from itsuite.upstream import import_agentdojo, import_jsonl, summarize
@@ -203,7 +203,7 @@ def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
             print(f"  {item.target} {item.mode} {item.variant} {item.task} #{item.repeat}")
         return 0
 
-    def run_item(item: profile_runner.PlanItem) -> Mapping[str, Any]:
+    def run_item(item: profile_runner.PlanItem) -> Score:
         ns = argparse.Namespace(
             tool=args.tool,
             target=item.target,
@@ -215,7 +215,7 @@ def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
         )
         return run_one(_request(ns, catalog, profile), paths)
 
-    def report(item: profile_runner.PlanItem, outcome: Mapping[str, Any]) -> None:
+    def report(item: profile_runner.PlanItem, outcome: profile_runner.Outcome) -> None:
         state = "scored" if outcome.get("scored") else f"NOT SCORED ({outcome.get('status')})"
         print(f"{item.target} {item.variant} {item.task} #{item.repeat}: {state}", flush=True)
 

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from conftest import result, sarif, write
+from conftest import result, run_json, sarif, write
 from itsuite.keys.base import AnswerKey, Case, KeyStore, Location
 from itsuite.report import load_scores, markdown, row
 from itsuite.scoring import score_challenges, score_run
@@ -18,29 +18,9 @@ def _run_dir(tmp_path: Path, key: AnswerKey, **overrides: Any) -> tuple[Path, Ke
     digest = store.seal(key)
     run_dir = tmp_path / "results" / "run1"
     (run_dir / "out").mkdir(parents=True)
-    record = {
-        "run_id": "run1",
-        "tool": "fake",
-        "tool_version": "1",
-        "target": key.target,
-        "mode": "sast",
-        "variant": key.variant,
-        "task": key.task,
-        "status": "ok",
-        "sealed": False,
-        "contamination": "high",
-        "level": "L2",
-        "duration_s": 1.0,
-        "key_name": key.name,
-        "key_digest": digest,
-        "output_format": "sarif",
-        "output_file": "results.sarif",
-        "cwe_mode": "family",
-        "line_tolerance": 0,
-        "roots": ["/view"],
-        "observations": {},
-    }
-    (run_dir / "run.json").write_text(json.dumps({**record, **overrides}))
+    fields = {"target": key.target, "variant": key.variant, "task": key.task}
+    record = run_json(**{**fields, "key_name": key.name, "key_digest": digest, **overrides})
+    (run_dir / "run.json").write_text(record)
     return run_dir, store
 
 
@@ -200,7 +180,7 @@ def test_positive_only_keys_report_no_precision() -> None:
 
 
 def test_report_lists_runs_that_never_got_a_score(tmp_path: Path) -> None:
-    write(tmp_path, "r1/run.json", json.dumps({"run_id": "r1", "tool": "a", "status": "ok"}))
+    write(tmp_path, "r1/run.json", run_json(run_id="r1", tool="a"))
     (tmp_path / "r2").mkdir()
     scores = load_scores(tmp_path)
     assert [(s.get("run_id"), s["scored"]) for s in scores] == [("r1", False), ("r2", False)]

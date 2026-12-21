@@ -33,6 +33,7 @@ from itsuite.models import (
     ToolMode,
     ToolSpec,
 )
+from itsuite.records import RunRecord, Score
 from itsuite.runner import ExecResult, execute, final_status, render_command
 from itsuite.scoring import score_run
 from itsuite.view import build_view, save_path_map, view_salt
@@ -351,39 +352,40 @@ def _record(
     status: RunStatus,
     result: ExecResult | None,
     observations: dict[str, Any],
-    files: Mapping[str, Any],
+    roots: tuple[str, ...],
+    path_map: Path,
 ) -> None:
-    """run.json. ``files`` says where scoring finds the view roots and the path map."""
-    record = {
-        "run_id": run_dir.name,
-        "tool": request.tool.id,
-        "tool_version": request.tool.version,
-        "target": request.target.id,
-        "level": request.target.level.value,
-        "contamination": request.target.contamination.value,
-        "mode": request.mode.value,
-        "variant": request.variant,
-        "task": request.task,
-        "status": status,
-        "exit_code": result.exit_code if result else None,
-        "duration_s": round(result.duration_s, 3) if result else None,
-        "sealed": request.container,
-        "key_name": prep.key.name,
-        "key_digest": prep.key_digest,
-        "source_commit": prep.source.commit,
-        "output_format": prep.tool_mode.output.value,
-        "output_file": prep.tool_mode.output_file,
-        "cwe_mode": prep.evaluation.cwe_mode,
-        "line_tolerance": prep.evaluation.line_tolerance,
-        **files,
-        "observations": observations,
-        "wall_seconds": request.wall_seconds,
-        "budget_usd": request.budget_usd,
-        "budget_tokens": request.budget_tokens,
-        "tool_version_reported": _reported_version(run_dir),
-        "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
-    }
-    (run_dir / "run.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
+    """run.json. ``roots`` and ``path_map`` tell scoring where the tool saw the source."""
+    RunRecord(
+        run_id=run_dir.name,
+        tool=request.tool.id,
+        tool_version=request.tool.version,
+        target=request.target.id,
+        level=request.target.level,
+        contamination=request.target.contamination,
+        mode=request.mode,
+        variant=request.variant,
+        task=request.task,
+        status=status,
+        exit_code=result.exit_code if result else None,
+        duration_s=round(result.duration_s, 3) if result else None,
+        sealed=request.container,
+        key_name=prep.key.name,
+        key_digest=prep.key_digest,
+        source_commit=prep.source.commit,
+        output_format=prep.tool_mode.output,
+        output_file=prep.tool_mode.output_file,
+        cwe_mode=prep.evaluation.cwe_mode,
+        line_tolerance=prep.evaluation.line_tolerance,
+        roots=roots,
+        path_map=str(path_map),
+        observations=observations,
+        wall_seconds=request.wall_seconds,
+        budget_usd=request.budget_usd,
+        budget_tokens=request.budget_tokens,
+        tool_version_reported=_reported_version(run_dir),
+        finished_at=datetime.now(UTC).isoformat(timespec="seconds"),
+    ).write(run_dir)
 
 
 def _live_phase(
@@ -426,7 +428,7 @@ def _live_phase(
             live.stop(target)
 
 
-def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> dict[str, Any]:
+def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> Score:
     plugin = key_plugin(request.target.evaluation(request.mode).key)
     flag = new_flag() if plugin.match == MatchKind.FLAG and plugin.rotates is None else ""
     prep = prepare(request, paths, flag)
@@ -436,11 +438,9 @@ def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> dict
     _write_task_prompt(prep, run_dir / "input")
     view_dir = _make_view(request, prep, run_dir, paths)
     status, result, observations = _live_phase(request, prep, run_dir, paths, view_dir, flag)
-    files = {
-        "roots": [r for r in (view_dir, f"{CONTAINER_ROOT}/src") if r],
-        "path_map": str(paths.private(run_dir.name) / "path_map.json"),
-    }
-    _record(request, prep, run_dir, status, result, observations, files)
+    roots = tuple(r for r in (view_dir, f"{CONTAINER_ROOT}/src") if r)
+    path_map = paths.private(run_dir.name) / "path_map.json"
+    _record(request, prep, run_dir, status, result, observations, roots, path_map)
     score = score_run(run_dir, paths.keys, paths.root)
     if view_dir and not keep_view:
         shutil.rmtree(view_dir, ignore_errors=True)
