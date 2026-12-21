@@ -21,6 +21,9 @@ def _target_problems(target: TargetSpec, root: Path) -> list[str]:
         where = f"{target.id} [{ev.mode.value}]"
         if ev.integration == Integration.NATIVE and ev.key not in REGISTRY:
             problems.append(f"{where}: native, but no answer-key plugin for {ev.key!r}")
+        if ev.key in REGISTRY:
+            unread = sorted(set(ev.params) - set(REGISTRY[ev.key].params))
+            problems += [f"{where}: unknown param {name} for key {ev.key!r}" for name in unread]
         if ev.integration == Integration.BRIDGE and ev.key not in UPSTREAM_KEYS | set(REGISTRY):
             problems.append(f"{where}: bridge, but no importer for {ev.key!r}")
         live = ev.mode in LIVE_MODES and ev.integration == Integration.NATIVE

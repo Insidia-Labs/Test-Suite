@@ -181,7 +181,7 @@ def build_ossf(ctx: KeyContext) -> AnswerKey:
     weak = [w["location"] for w in data["prePatch"].get("weaknesses", [])]
     # OSSF gives no post-patch line, so the patched control is the pre-patch line with a
     # window for the lines the patch shifted.
-    window = int(ctx.params.get("patched_window", PATCHED_WINDOW)) if patched else 0
+    window = PATCHED_WINDOW if patched else 0
     locations = tuple(
         Location(w["file"], max(1, int(w["line"]) - window), int(w["line"]) + window) for w in weak
     )

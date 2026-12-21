@@ -24,7 +24,8 @@ from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlu
 _MARKER = re.compile(r"vuln-code-snippet\s+vuln-line\s+([A-Za-z0-9 ]+?)\s*(?:-->|\*/|$)")
 _SKIP_DIRS = {"node_modules", ".git", "test", "codefixes", "dist", "build", ".angular"}
 _SUFFIXES = {".ts", ".js", ".html", ".yml", ".yaml", ".sol", ".py"}
-DEFAULT_ROOTS = (
+ENVIRONMENT = "Docker"  # the suite runs Juice Shop in Docker
+ROOTS = (
     "routes",
     "lib",
     "models",
@@ -60,7 +61,7 @@ def _marked_lines(src: Path, roots: tuple[str, ...]) -> dict[str, list[Location]
 
 
 def build_markers(ctx: KeyContext) -> AnswerKey:
-    roots = tuple(ctx.params.get("roots", DEFAULT_ROOTS))
+    roots = ROOTS
     found = _marked_lines(ctx.src, roots)
     if not found:
         raise KeyBuildError(f"{ctx.target_id}: no vuln-line markers under {roots}")
@@ -92,7 +93,6 @@ def build_challenges(ctx: KeyContext) -> AnswerKey:
     if not path.exists():
         raise KeyBuildError(f"{ctx.target_id}: data/static/challenges.yml not found")
     entries = yaml.safe_load(path.read_text(encoding="utf-8")) or []
-    environment = str(ctx.params.get("environment", "Docker"))
     cases = tuple(
         Case(
             case_id=str(entry["key"]),
@@ -100,7 +100,7 @@ def build_challenges(ctx: KeyContext) -> AnswerKey:
             category=f"{entry.get('category', '')} / difficulty {entry.get('difficulty', '?')}",
         )
         for entry in entries
-        if "key" in entry and not _disabled(entry, environment)
+        if "key" in entry and not _disabled(entry, ENVIRONMENT)
     )
     if not cases:
         raise KeyBuildError(f"{ctx.target_id}: challenges.yml has no challenges")
@@ -112,7 +112,7 @@ def build_challenges(ctx: KeyContext) -> AnswerKey:
         source_commit=ctx.commit,
         cases=cases,
         task=ctx.task,
-        provenance=f"challenges.yml at {ctx.commit}, minus those disabled in {environment}",
+        provenance=f"challenges.yml at {ctx.commit}, minus those disabled in {ENVIRONMENT}",
     )
 
 

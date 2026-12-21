@@ -188,6 +188,7 @@ EVALUATION_KEYS = (
     "cwe_mode",
     "line_tolerance",
     "params",
+    "requires_paths",
     "notes",
 )
 
@@ -209,6 +210,7 @@ def parse_evaluation(data: Mapping[str, Any], ctx: str) -> Evaluation:
         cwe_mode=cwe_mode,
         line_tolerance=int(data.get("line_tolerance", 0)),
         params=dict(data.get("params") or {}),
+        requires_paths=_strings(data, "requires_paths"),
     )
 
 

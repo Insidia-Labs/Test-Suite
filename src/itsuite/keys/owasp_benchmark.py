@@ -52,4 +52,4 @@ def build(ctx: KeyContext) -> AnswerKey:
     )
 
 
-PLUGIN = KeyPlugin("owasp-benchmark", MatchKind.TOKEN, build)
+PLUGIN = KeyPlugin("owasp-benchmark", MatchKind.TOKEN, build, params=("expected_results",))

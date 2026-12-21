@@ -27,9 +27,17 @@ def write(root: Path, rel: str, text: str) -> Path:
 @pytest.fixture
 def ctx_for(tmp_path: Path) -> Callable[..., KeyContext]:
     def make(
-        variant: str = "default", positive: bool | None = None, task: str = "", **params: Any
+        variant: str = "default",
+        positive: bool | None = None,
+        task: str = "",
+        flag: str = "",
+        rotation: dict[str, str] | None = None,
+        **params: Any,
     ) -> KeyContext:
-        return KeyContext("t", tmp_path, Variant(variant, positive), "c" * 40, params, task)
+        variant_spec = Variant(variant, positive)
+        return KeyContext(
+            "t", tmp_path, variant_spec, "c" * 40, params, task, flag=flag, rotation=rotation or {}
+        )
 
     return make
 

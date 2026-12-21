@@ -12,8 +12,7 @@ evaluations:
     key: creddata
     integration: native
     cwe_mode: any
-    params:
-      requires_paths: [data]
+    requires_paths: [data]
 view:
   include: [data]
 prepare:

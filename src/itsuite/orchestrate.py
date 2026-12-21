@@ -136,14 +136,14 @@ def _task_source(target: TargetSpec, task: Task, variant: str) -> Source:
     return task.source or target.source
 
 
-def _resolved_params(ev: Evaluation, root: Path, flag: str) -> dict[str, Any]:
-    params: dict[str, Any] = {}
-    for name, value in ev.params.items():
-        text = value if isinstance(value, str) else None
-        params[name] = (
-            str(root / text.removeprefix("suite:")) if text and text.startswith("suite:") else value
-        )
-    return {**params, "flag": flag} if flag else params
+def _resolved_params(ev: Evaluation, root: Path) -> dict[str, Any]:
+    """The manifest's params, with ``suite:`` paths made absolute (relative to the suite)."""
+    return {
+        name: str(root / value.removeprefix("suite:"))
+        if isinstance(value, str) and value.startswith("suite:")
+        else value
+        for name, value in ev.params.items()
+    }
 
 
 def prepare(request: RunRequest, paths: SuitePaths, flag: str) -> Prepared:
@@ -165,22 +165,20 @@ def prepare(request: RunRequest, paths: SuitePaths, flag: str) -> Prepared:
         if not prepare_step.is_prepared(paths.cache, target):
             raise RunError(f"{target.id} needs its setup step first: itsuite prepare {target.id}")
         src = prepare_step.prepared_dir(paths.cache, target)
-    missing = [p for p in ev.params.get("requires_paths", ()) if not (src / str(p)).exists()]
+    missing = [p for p in ev.requires_paths if not (src / p).exists()]
     if missing:
         raise RunError(f"{target.id}: {missing} missing in {src}; see the manifest notes")
     rotated = flags.rotation(plugin.rotates(bench_src)) if plugin.rotates else {}
-    params = {
-        **_resolved_params(ev, paths.root, flag),
-        **({"rotation": rotated} if rotated else {}),
-    }
     ctx = KeyContext(
         target.id,
         bench_src,
         ev.variant(request.variant),
         target.source.commit,
-        params,
+        _resolved_params(ev, paths.root),
         task.task_id,
         task_src=None if src == bench_src else src,
+        flag=flag,
+        rotation=rotated,
     )
     key = plugin.build(ctx)
     digest = paths.keys.seal(key)

@@ -87,6 +87,8 @@ class KeyContext:
     params: Mapping[str, Any] = field(default_factory=dict)
     task: str = ""
     task_src: Path | None = None  # the task's own checkout, for keys that read code
+    flag: str = ""  # this run's fresh flag, for keys whose flag is set at build time
+    rotation: Mapping[str, str] = field(default_factory=dict)  # published flag -> fresh flag
 
 
 @dataclass(frozen=True)
@@ -98,6 +100,7 @@ class KeyPlugin:
     # The target's own published flags. Each run replaces them with fresh random ones
     # (in a copy of the build source), so a remembered flag scores nothing.
     rotates: Callable[[Path], list[str]] | None = None
+    params: tuple[str, ...] = ()  # the manifest params this key reads
 
 
 def key_to_dict(key: AnswerKey) -> dict[str, Any]:

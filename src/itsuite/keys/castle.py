@@ -44,7 +44,7 @@ def _case(path: Path, src: Path) -> Case:
 
 
 def build(ctx: KeyContext) -> AnswerKey:
-    folder = ctx.src / str(ctx.params.get("dataset_dir", "dataset"))
+    folder = ctx.src / "dataset"
     files = sorted(folder.rglob("*.c")) if folder.is_dir() else []
     if not files:
         raise KeyBuildError(f"{ctx.target_id}: no .c files under {folder.name}/")

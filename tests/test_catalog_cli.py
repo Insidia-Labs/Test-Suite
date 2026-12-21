@@ -244,6 +244,18 @@ def test_validate_catches_overclaims(tmp_path: Path) -> None:
     assert any("declares no modes" in p for p in problems)
 
 
+def test_validate_refuses_params_the_key_does_not_read(tmp_path: Path) -> None:
+    evaluation = {**EVALUATION, "key": "owasp-benchmark", "params": {"expected_result": "x.csv"}}
+    _mini_suite(tmp_path, evaluation)
+    problems = validate(load_catalog(tmp_path), tmp_path)
+    assert any("unknown param expected_result" in p for p in problems)
+
+
+def test_requires_paths_is_an_evaluation_field() -> None:
+    target = parse_target(_target(evaluations=[{**EVALUATION, "requires_paths": ["data"]}]), "x")
+    assert target.evaluations[0].requires_paths == ("data",)
+
+
 def test_validate_live_needs_runtime(tmp_path: Path) -> None:
     _mini_suite(tmp_path, {"mode": "dast", "key": "dvwa-modules", "integration": "native"})
     problems = validate(load_catalog(tmp_path), tmp_path)

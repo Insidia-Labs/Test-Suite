@@ -63,4 +63,4 @@ def build(ctx: KeyContext) -> AnswerKey:
     )
 
 
-PLUGIN = KeyPlugin("documented-list", MatchKind.TOKEN, build)
+PLUGIN = KeyPlugin("documented-list", MatchKind.TOKEN, build, params=("items",))

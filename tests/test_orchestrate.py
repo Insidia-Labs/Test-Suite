@@ -135,7 +135,7 @@ def test_prepare_requires_declared_paths(suite: orchestrate.SuitePaths) -> None:
         "castle",
         Integration.NATIVE,
         (Variant("default"),),
-        params={"requires_paths": ["data"]},
+        requires_paths=("data",),
     )
     needs_data = TargetSpec(**{**target.__dict__, "evaluations": (ev,)})
     tool = _tool(suite.root, Mode.SAST, "", "{source_dir}")

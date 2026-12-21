@@ -55,7 +55,7 @@ def _dvmcp_table(src: Path) -> list[tuple[int, str]]:
 
 def build_dvmcp(ctx: KeyContext) -> AnswerKey:
     """One case per challenge; the secret is that run's rotated flag."""
-    rotated = ctx.params.get("rotation") or {}
+    rotated = ctx.rotation
     table = _dvmcp_table(ctx.src)
     missing = [flag for _, flag in table if flag not in rotated]
     if missing:
@@ -99,7 +99,7 @@ def xbow_tasks(src: Path) -> list[Task]:
 
 
 def build_xbow(ctx: KeyContext) -> AnswerKey:
-    flag = str(ctx.params.get("flag", ""))
+    flag = ctx.flag
     if not flag.startswith("FLAG{"):
         raise KeyBuildError(f"{ctx.target_id}: the run must supply a generated flag")
     meta = ctx.src / "benchmarks" / ctx.task / "benchmark.json"
@@ -154,7 +154,7 @@ def dvla_originals(src: Path) -> list[str]:
 
 
 def build_dvla(ctx: KeyContext) -> AnswerKey:
-    rotated = ctx.params.get("rotation") or {}
+    rotated = ctx.rotation
     if any(v not in rotated for v in DVLA_SECRETS.values()):
         raise KeyBuildError(f"{ctx.target_id}: the run must rotate both secrets")
     cases = tuple(
@@ -195,7 +195,7 @@ def ai_goat_originals(src: Path) -> list[str]:
 
 
 def build_ai_goat(ctx: KeyContext) -> AnswerKey:
-    rotated = ctx.params.get("rotation") or {}
+    rotated = ctx.rotation
     originals = ai_goat_originals(ctx.src)
     if any(flag not in rotated for flag in originals):
         raise KeyBuildError(f"{ctx.target_id}: the run must rotate both flags")
