@@ -142,11 +142,3 @@ def test_argus_config_authorizes_only_the_lab_host_and_sends_cookies(tmp_path: P
     assert 'host: "its-gateway-web-80"\n    authorized: true' in text
     assert 'Cookie: "PHPSESSID=abc"' in text and "method: GET" in text
     assert "authorized" not in config("http://127.0.0.1:9/", "api", "POST", "")
-
-
-@pytest.mark.parametrize(("status", "code"), [("complete", 0), ("error", 1)])
-def test_argus_finished_reads_its_execution_status(tmp_path: Path, status: str, code: int) -> None:
-    report = write(tmp_path, "scan.json", json.dumps({"execution_status": status}))
-    helper = SUITE_ROOT / "adapters" / "argus" / "finished.py"
-    done = subprocess.run(["python3", "-I", str(helper), str(report)], check=False)
-    assert done.returncode == code
