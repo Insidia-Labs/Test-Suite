@@ -6,7 +6,6 @@ set -euo pipefail
 source "$(dirname "$0")/../common.sh"
 url="$1"; out="$2"
 require_version insidia "1.0.0"
-here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 cd "$work"
 # Argus defaults a URL target to POST; a crawlable web app is read with GET.

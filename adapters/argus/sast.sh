@@ -6,7 +6,6 @@ set -euo pipefail
 source "$(dirname "$0")/../common.sh"
 src="$1"; out="$2"
 require_version insidia "1.0.0"
-here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 cd "$work"
 # Argus only scans a repo inside the folder that holds its config, so scan a copy of the
