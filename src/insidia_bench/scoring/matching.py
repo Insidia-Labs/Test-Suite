@@ -137,6 +137,38 @@ def location_distance(case: Case, finding: Finding, path: str, tolerance: int) -
     return min(distances) if distances else None
 
 
+_ADVISORY_ID = re.compile(r"(?<![\w-])[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
+
+
+def _package_named(package: str, text: str) -> bool:
+    """Whether the text names the package, spelled any way PEP 503 treats as the same."""
+    spelled = re.sub(r"[-_.]+", "-", text.lower())
+    return re.search(rf"(?<![a-z0-9-]){re.escape(package)}(?![a-z0-9-])", spelled) is not None
+
+
+def _assign_advisory(
+    key: AnswerKey, findings: Sequence[Finding], paths: Sequence[str]
+) -> list[set[int]]:
+    """A finding counts for a vulnerable dependency when it names one of the
+    vulnerability's ids (any alias), names the package, and is in the file that pins it
+    (the same path, as a target can pin in many files of one name). The id is exact, so
+    the CWE mode doesn't apply."""
+    by_id: dict[str, list[int]] = {}
+    for c_index, case in enumerate(key.cases):
+        for location in case.locations:
+            by_id.setdefault(location.token.upper(), []).append(c_index)
+    hits: list[set[int]] = [set() for _ in key.cases]
+    for f_index, finding in enumerate(findings):
+        text = f"{finding.rule} {finding.message}"
+        named = {token.upper() for token in _ADVISORY_ID.findall(text)}
+        for c_index in {c for token in named for c in by_id.get(token, ())}:
+            case = key.cases[c_index]
+            here = paths[f_index].lstrip("/") == case.locations[0].path  # 25 requirements.txt
+            if here and _package_named(case.category, text):
+                hits[c_index].add(f_index)
+    return hits
+
+
 def _assign_token(
     key: AnswerKey, findings: Sequence[Finding], params: MatchParams
 ) -> list[set[int]]:
@@ -198,6 +230,8 @@ def match_findings(
         hits = _assign_token(key, findings, params)
     elif key.match == MatchKind.LOCATION:
         hits = _assign_location(key, findings, params, paths)
+    elif key.match == MatchKind.ADVISORY:
+        hits = _assign_advisory(key, findings, paths)
     else:
         raise ValueError(f"{key.match} keys are not scored from findings")
     used = set().union(*hits) if hits else set()

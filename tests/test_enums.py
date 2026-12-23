@@ -32,7 +32,7 @@ from insidia_bench.keys.base import AnswerKey, Case, Location, digest
                 "incomplete",
             },
         ),
-        (enums.MatchKind, {"token", "location", "flag", "challenge"}),
+        (enums.MatchKind, {"token", "location", "flag", "challenge", "advisory"}),
         (enums.SourceKind, {"git", "archive"}),
         (enums.InstallKind, {"archive", "binary", "pip", "docker"}),
         (enums.ToolStatus, {"available", "not-yet-available"}),

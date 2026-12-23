@@ -2,12 +2,14 @@
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from conftest import SUITE_ROOT, write
 from insidia_bench.catalog.models import CatalogError, Variant
+from insidia_bench.enums import MatchKind
 from insidia_bench.keys import (
     REGISTRY,
     castle,
@@ -492,3 +494,34 @@ def test_ai_goat_key_finds_both_flags_and_needs_them_rotated(tmp_path: Path, ctx
     write(tmp_path, flags.AI_GOAT_FILES[1], "changed upstream\n")
     with pytest.raises(KeyBuildError, match="no flag"):
         flags.ai_goat_originals(tmp_path)
+
+
+def test_osv_snapshot_key_has_one_case_per_vulnerability_and_file(tmp_path: Path) -> None:
+    snapshot = {
+        "source": "OSV",
+        "taken": "2026-12-23",
+        "commit": "c" * 40,
+        "pins": 2,
+        "cases": [
+            {
+                "file": "requirements.txt",
+                "package": "flask",
+                "version": "2.3.3",
+                "ids": ["CVE-2026-27205", "GHSA-68rp-wp8r-4726"],
+                "cwes": [524],
+                "summary": "s",
+            }
+        ],
+    }
+    path = write(tmp_path, "osv-snapshot.json", json.dumps(snapshot))
+    ctx = KeyContext("pygoat", tmp_path, Variant("default"), "c" * 40, {"snapshot": str(path)})
+    key = plugin("osv-snapshot").build(ctx)
+    assert key.match == MatchKind.ADVISORY and "2026-12-23" in key.provenance
+    (case,) = key.cases
+    assert case.positive and case.cwes == (524,) and case.category == "flask"
+    assert [(loc.path, loc.token) for loc in case.locations] == [
+        ("requirements.txt", "CVE-2026-27205"),
+        ("requirements.txt", "GHSA-68rp-wp8r-4726"),
+    ]
+    with pytest.raises(KeyBuildError, match="another commit"):
+        plugin("osv-snapshot").build(replace(ctx, commit="d" * 40))

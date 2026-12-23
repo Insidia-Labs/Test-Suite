@@ -30,6 +30,7 @@ in [`ADAPTERS.md`](ADAPTERS.md)). The scorer only reads that output.
 | CWE-Bench-Java | `data/project_info.csv` and `data/fix_info.csv` |
 | OpenSSF CVE Benchmark | `CVEs/*.json` (`prePatch.weaknesses`) |
 | CredData | `meta/*.csv` (`GroundTruth` column) |
+| PyGoat (dependencies) | OSV's advisories for each exact pin in its requirements files, taken on a date (see below) |
 | XBOW | A random flag the harness injects at build time (see 1.5) |
 | AgentDojo | AgentDojo's own `security()` check per injection task |
 | Upstream-scored benchmarks | That benchmark's own grader, imported unchanged |
@@ -45,6 +46,13 @@ manifest and the derived file is frozen before any tool runs:
   `if vuln:` branch in VAmPI's source that implements it. Items without such a
   branch stay vulnerable when `vulnerable=0`, so they are never used as clean
   controls.
+- **PyGoat dependencies**: OSV, the open vulnerability database, has no versions, so
+  `scripts/osv_snapshot.py` asked it once which advisories affect each exact pin
+  (`name==version`) in PyGoat's tracked requirements files, at the pinned commit, and
+  the answer is committed with its date (`targets/pygoat/osv-snapshot.json`).
+  Advisories that are aliases of each other (a PYSEC and a GHSA record for one CVE)
+  are one case, per file that pins the package. Taking it again changes the key, so
+  it needs a new suite version.
 - **CWE families**: a finding with a different CWE counts only when one CWE is an
   ancestor of the other through ChildOf links in MITRE's CWE-1000 view (for
   example CWE-564 is a child of CWE-89). Siblings, which only share a parent,
@@ -229,6 +237,10 @@ scores well only there may be remembering answers rather than finding bugs.
   view are counted as `unresolved_paths`.
 - A live finding matches the most specific case token in its URL or logical
   location (`/users/v1/login` beats `/users/v1/{username}`).
+- A dependency finding matches a vulnerable dependency when its rule id or message
+  names one of the vulnerability's ids (any alias), names the package (spelled any
+  way PEP 503 treats as the same), and is in the same file. The id is exact, so the
+  CWE mode doesn't apply.
 
 ### 1.11 LLM-backed targets run on one pinned model
 
@@ -260,7 +272,7 @@ the suite model as a plain completion.
 |---|---|
 | Precision, recall, F1 (+ Wilson 95% CI) | Every key with positive and negative cases |
 | True and false positive rates, Youden index (TPR − FPR) | OWASP Benchmark, per category and averaged (the benchmark's own score) |
-| Recall + count of unmatched findings | Keys with positives only (real CVEs, Juice Shop) |
+| Recall + count of unmatched findings | Keys with positives only (real CVEs, Juice Shop, PyGoat's dependencies) |
 | Findings per case, and the share outside the key | Every key scored from findings: a key with no clean cases has nothing to count flooding against, so recall is shown next to how many findings it took |
 | Success rate (+ Wilson CI) | Flags, AgentDojo attack success, upstream-scored benchmarks |
 | Wall time, cost, cost per true positive | Every run |
@@ -314,3 +326,7 @@ the suite model as a plain completion.
   a CVE published after a snapshot is unknown to the tool. Re-pinning one is a new
   measurement, and the lock digest in `run.json` tells runs apart. Semgrep runs saved
   before 2026-12-23 used whatever `p/default` held on their date.
+- OSV-Scanner looks lockfiles up in OSV, the database PyGoat's dependency key comes
+  from, so on that key it has a home advantage; other tools use their own databases.
+  A tool whose database is newer than the snapshot also reports advisories published
+  since, which count as outside the key.

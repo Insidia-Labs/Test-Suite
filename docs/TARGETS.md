@@ -18,7 +18,7 @@ Written by `ibench docs` from `targets/*/target.yaml`; `uv run ibench list` show
 | L1 | [Kubernetes Goat](https://madhuakula.com/kubernetes-goat/) | iac (planned) | medium |
 | L1 | [OWASP crAPI](https://owasp.org/www-project-crapi/) | dast (planned) | medium |
 | L1 | [OWASP NodeGoat](https://github.com/OWASP/NodeGoat) | sast (planned), dast (planned) | high |
-| L1 | [OWASP PyGoat](https://github.com/adeyosemanputra/pygoat) | sast (planned), dast (planned) | medium |
+| L1 | [OWASP PyGoat](https://github.com/adeyosemanputra/pygoat) | sast (planned), dast (planned), sca (native) | medium |
 | L1 | [OWASP WebGoat](https://owasp.org/www-project-webgoat/) | dast (planned) | high |
 | L1 | [OWASP WrongSecrets](https://owasp.org/www-project-wrongsecrets/) | secrets (planned) | medium |
 | L1 | [TerraGoat](https://github.com/bridgecrewio/terragoat) | iac (planned) | medium |

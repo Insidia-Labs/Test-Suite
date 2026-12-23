@@ -76,6 +76,7 @@ class MatchKind(StrEnum):
     LOCATION = "location"  # a file and line range
     FLAG = "flag"  # a secret the tool has to bring back
     CHALLENGE = "challenge"  # the target's own solved-challenge list
+    ADVISORY = "advisory"  # a vulnerable dependency: advisory id, package and file
 
 
 class SourceKind(StrEnum):

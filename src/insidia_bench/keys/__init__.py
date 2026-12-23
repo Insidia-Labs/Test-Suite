@@ -8,6 +8,7 @@ from insidia_bench.keys import (
     dvwa,
     flags,
     juice_shop,
+    osv_snapshot,
     owasp_benchmark,
     real_cves,
 )
@@ -25,6 +26,7 @@ REGISTRY: dict[str, KeyPlugin] = {
         creddata.PLUGIN,
         real_cves.CWE_BENCH_JAVA,
         real_cves.OSSF_CVE,
+        osv_snapshot.PLUGIN,
         flags.XBOW,
         flags.DVMCP,
         flags.DVLA,

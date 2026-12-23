@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from conftest import result, sarif, write
-from insidia_bench.enums import OutputFormat
+from insidia_bench.enums import CweMode, MatchKind, OutputFormat
 from insidia_bench.keys.base import AnswerKey, Case, Location
 from insidia_bench.scoring.findings import (
     Finding,
@@ -217,3 +217,39 @@ def test_bare_file_names_and_unresolved_paths() -> None:
     assert unresolved_path("/somewhere/else/A.java", ["/view"])
     assert not unresolved_path("/view/A.java", ["/view"])
     assert not unresolved_path("src/A.java", ["/view"])
+
+
+def _advisory_key() -> AnswerKey:
+    def case(file: str, package: str, ids: tuple[str, ...]) -> Case:
+        locations = tuple(Location(path=file, token=i) for i in ids)
+        return Case(f"{file}:{package}:{ids[0]}", True, (), locations, package)
+
+    cases = (
+        case("requirements.txt", "flask", ("CVE-2026-27205", "GHSA-68rp-wp8r-4726")),
+        case("labs/x/requirements.txt", "flask", ("CVE-2026-27205", "GHSA-68rp-wp8r-4726")),
+        case("requirements.txt", "pillow", ("CVE-2026-1",)),
+    )
+    return AnswerKey("t", "default", "osv-snapshot", MatchKind.ADVISORY, "c" * 40, cases)
+
+
+def test_advisory_match_needs_the_id_the_package_and_the_file() -> None:
+    trivy = Finding(
+        "CVE-2026-27205",
+        (),
+        "requirements.txt",
+        message="Package: Flask\nInstalled Version: 2.3.3\nVulnerability CVE-2026-27205",
+    )
+    osv = Finding(
+        "PYSEC-2026-2151",  # an alias the key doesn't list; the message names one it does
+        (),
+        "labs/x/requirements.txt",
+        message="Package 'flask@2.3.3' is vulnerable to 'PYSEC-2026-2151' "
+        "(also known as 'GHSA-68rp-wp8r-4726').",
+    )
+    other_package = Finding("CVE-2026-27205", (), "requirements.txt", message="Package: jinja2")
+    longer_id = Finding("CVE-2026-11", (), "requirements.txt", message="Package: pillow")
+    result = match_findings(
+        _advisory_key(), [trivy, osv, other_package, longer_id], MatchParams(CweMode.STRICT)
+    )
+    assert [o.hit for o in result.outcomes] == [True, True, False]
+    assert result.unmatched == (2, 3)  # wrong package; CVE-2026-11 is not CVE-2026-1

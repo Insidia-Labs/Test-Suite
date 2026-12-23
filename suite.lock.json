@@ -1,7 +1,7 @@
 {
  "note": "Written by ibench lock (keys: ibench lock --keys). Do not edit.",
- "digest": "6973d38557ca4e1d0b8924ca161e3dd6c93df699a77e0c6e0b1c006236105fbb",
- "suite": {"frozen": "", "methodology": "0e7b0ea3106cfb0deb3dd8a116d76f0919588c97cc0ae3af0f56b763a361c4ad", "version": "0.2.0"},
+ "digest": "a30f888d77c95aab98257f8bea9fb1c5bf51ea92462810aa54bcddcaf70ff5f9",
+ "suite": {"frozen": "", "methodology": "b0bbb927df76c5129af2a3e1695c895b71c520bffa64bd753f518f4234968e9c", "version": "0.2.0"},
  "pins": [
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target xbow"},
@@ -219,6 +219,7 @@
   "ossf-cve-benchmark:ossf-cve@vulnerable#CVE-2017-16138": "da4a85ad8963b936d95a440ad7d9399a61c438abfe28bec57503dd988eb6d380",
   "ossf-cve-benchmark:ossf-cve@vulnerable#CVE-2017-16877": "dcc756463896b78e648dd417750bb86e900e72b3cff1ff6a7a39df3ffd85dada",
   "owasp-benchmark-python:owasp-benchmark@default": "e27064fc5eb358ffc3bcb27f802efc3a34cac5721ede07d1c667e963c260fca9",
+  "pygoat:osv-snapshot@default": "d217c7fefdeb27552ea7537594c5b3f60d45295ee7cd42c7a1c0a3ebe11c6e69",
   "vampi:documented-list@clean": "75eba23752d2b99ac92df67328d6b3b97af0faf29c14f771407a7057a91caffc",
   "vampi:documented-list@vulnerable": "db5edc5794b535ed800c4f51849e987d5202ca08dca2c51fec65f458ecac4250"
  }

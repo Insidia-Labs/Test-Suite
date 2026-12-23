@@ -6,7 +6,19 @@ source: {kind: git, url: https://github.com/adeyosemanputra/pygoat.git, commit: 
 license: MIT
 homepage: https://github.com/adeyosemanputra/pygoat
 contamination: medium
-answer_key: Lab list per OWASP Top 10 category, with the view function behind each lab.
+answer_key: >-
+  sast and dast: the lab list per OWASP Top 10 category, with the view function behind each
+  lab. sca: every advisory OSV lists for an exact pin in PyGoat's 25 requirements files,
+  taken on 2026-12-23 at the pinned commit and committed as osv-snapshot.json
+  (scripts/osv_snapshot.py).
 evaluations:
   - {mode: sast, key: documented-list, integration: planned}
   - {mode: dast, key: documented-list, integration: planned}
+  - mode: sca
+    key: osv-snapshot
+    integration: native
+    params: {snapshot: suite:targets/pygoat/osv-snapshot.json}
+    notes: >-
+      Every case is vulnerable (no clean control), so recall is read with the noise
+      measure. OSV-Scanner looks up the same database the key comes from; other tools use
+      their own, which can be older or newer than the snapshot.
