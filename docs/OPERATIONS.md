@@ -20,8 +20,10 @@ repo's `.gitignore` and would see nothing.
 Sealed runs put the tool in a container that sees only the view, its input, its output
 and the pinned tool data (read-only), with no Docker socket and no route to the
 internet: only the hosts its manifest lists under `egress` are reachable, through a
-pinned proxy. Run a tool once outside a container first, so it has fetched its pinned
-rules or database into `.cache/tool-data`. Published numbers should come from these:
+pinned proxy. The run keeps the proxy's log as `egress.log` and warns about any host it
+refused: a tool that needed one did less than it would outside. Run a tool once outside
+a container first, so it has fetched its pinned rules or database into
+`.cache/tool-data`. Published numbers should come from these:
 
 ```bash
 uv run ibench tools image        # one image with every pinned tool, on a pinned base

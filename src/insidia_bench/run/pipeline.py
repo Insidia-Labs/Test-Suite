@@ -378,6 +378,9 @@ def _execute_sealed(
             on_timeout=lambda: container.kill(plan.name),
         )
     finally:
+        refused = egress.keep_log(sealed, run_dir / "egress.log")
+        if refused:
+            log.warning("run %s: the egress proxy refused %s", run_dir.name, ", ".join(refused))
         egress.close_sealed(sealed)
 
 

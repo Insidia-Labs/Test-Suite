@@ -61,8 +61,9 @@ uv run ibench report
 Each run writes `results/<run-id>/` with `run.json` (what ran, the pins, the
 status, the suite's commit and lock digest), `score.json`, `adjudication.jsonl`
 (findings that matched no case, for a person to review), the tool's logs and its
-output. A rescore that changes a run's numbers keeps the old score in
-`score-history/`.
+output. A sealed run also keeps `egress.log`, every host its tool reached through the
+proxy and every one the proxy refused. A rescore that changes a run's numbers keeps the
+old score in `score-history/`.
 
 ```bash
 uv run ibench scorecard                     # per-tool scorecard and comparison

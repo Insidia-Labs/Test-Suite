@@ -362,6 +362,7 @@ def test_a_sealed_tool_runs_on_its_own_network_with_the_proxy(
 
     monkeypatch.setattr(egress, "open_sealed", open_sealed)
     monkeypatch.setattr(egress, "close_sealed", lambda sealed: closed.append(sealed.network))
+    monkeypatch.setattr(egress, "keep_log", lambda sealed, path: [])
     monkeypatch.setattr(pipeline, "execute", execute)
     tool = replace(
         ToolSpec("fake", "F", "1", "s", "MIT", {Mode.SAST: ToolMode("scan", OutputFormat.SARIF)}),

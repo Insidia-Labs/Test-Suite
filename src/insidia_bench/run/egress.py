@@ -12,6 +12,7 @@ import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from insidia_bench.process import Runner
 from insidia_bench.run.docker_ops import DockerError
@@ -20,6 +21,7 @@ from insidia_bench.setup.images import PROBE_IMAGE, PROXY_IMAGE
 PROXY_ALIAS = "ibench-proxy"
 PROXY_PORT = 3128
 READY_SECONDS = 60
+ACCESS_LOG = "/var/log/squid/access.log"  # read back before the proxy goes
 
 
 @dataclass(frozen=True)
@@ -52,7 +54,7 @@ def squid_conf(hosts: Sequence[str]) -> str:
             "http_access allow allowed",
             "http_access deny all",
             "cache deny all",
-            "access_log stdio:/dev/stdout",
+            f"access_log stdio:{ACCESS_LOG}",
             "cache_log stdio:/dev/stderr",
             "pid_filename none",
             "",
@@ -111,6 +113,29 @@ def _wait_ready(sealed: SealedNetwork, runner: Runner) -> None:
         time.sleep(1)
     close_sealed(sealed, runner)
     raise DockerError("the egress proxy did not start")
+
+
+def keep_log(sealed: SealedNetwork, path: Path, runner: Runner = subprocess.run) -> list[str]:
+    """Save the proxy's access log (every host the tool reached, and every refusal) and
+    return the hosts it refused: a tool that needed one did less than it would outside."""
+    if not sealed.proxy:
+        return []
+    done = runner(
+        ["docker", "exec", sealed.proxy, "cat", ACCESS_LOG],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    text = str(done.stdout)
+    path.write_text(text, encoding="utf-8")
+    refused = set()
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) > 6 and fields[3].startswith("TCP_DENIED"):
+            target = fields[6]
+            refused.add(urlsplit(target).hostname or target.rsplit(":", 1)[0])
+    return sorted(refused)
 
 
 def close_sealed(sealed: SealedNetwork, runner: Runner = subprocess.run) -> None:

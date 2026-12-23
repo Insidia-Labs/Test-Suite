@@ -17,6 +17,6 @@ install:
   python: "3.14"
   packages: ['insidia-labs-lynx @ git+https://github.com/Insidia-Labs/Lynx@3495d4acd9648a98d39fdac4d385213f14768265']
   binaries: [lynx]
-egress: [api.osv.dev]  # sealed runs: Lynx runs OSV-Scanner, which looks lockfiles up
+egress: [api.osv.dev, api.deps.dev]  # sealed runs: Lynx runs OSV-Scanner (OSV and deps.dev lookups)
 verified:  # the run (results/) or adapter check (.cache/checks/) that proved each mode
   sast: 20261130T232437Z-lynx-juice-shop-34cfbf

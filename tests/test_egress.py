@@ -21,6 +21,12 @@ class Docker:
     def __call__(self, argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         self.calls.append(argv)
         out = "400" if "http://ibench-proxy:3128/" in argv else ""
+        if argv[:2] == ["docker", "exec"]:
+            out = (
+                "1.0 0 172.19.0.3 TCP_TUNNEL/200 8746 CONNECT api.osv.dev:443 - HIER_DIRECT/x -\n"
+                "1.1 0 172.19.0.3 TCP_DENIED/403 1600 CONNECT api.deps.dev:443 - HIER_NONE/- -\n"
+                "1.2 0 172.19.0.3 TCP_DENIED/403 1600 GET http://example.com/x - HIER_NONE/- -\n"
+            )
         return subprocess.CompletedProcess(argv, 0, out, "")
 
 
@@ -52,6 +58,15 @@ def test_a_sealed_network_with_hosts_gets_the_proxy(tmp_path: Path) -> None:
         ["docker", "network", "disconnect", "-f", sealed.network, "c1"],
         ["docker", "network", "rm", sealed.network],
     ]
+
+
+def test_the_proxy_log_is_kept_and_refused_hosts_are_named(tmp_path: Path) -> None:
+    docker = Docker()
+    sealed = egress.SealedNetwork("ibench-sealed-r", "ibench-proxy-r", {})
+    denied = egress.keep_log(sealed, tmp_path / "egress.log", docker)
+    assert denied == ["api.deps.dev", "example.com"]  # a tool that quietly did less shows
+    assert "TCP_TUNNEL/200" in (tmp_path / "egress.log").read_text()
+    assert egress.keep_log(egress.SealedNetwork("n", "", {}), tmp_path / "none.log", docker) == []
 
 
 def test_a_tool_that_lists_no_hosts_gets_no_way_out(tmp_path: Path) -> None:
