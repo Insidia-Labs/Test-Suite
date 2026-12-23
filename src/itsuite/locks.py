@@ -1,10 +1,8 @@
 """Locks shared by parallel runs (threads in one process, and separate processes)."""
 
-from __future__ import annotations
-
 import fcntl
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -13,7 +11,7 @@ _GUARD = threading.Lock()
 
 
 @contextmanager
-def file_lock(path: Path) -> Iterator[None]:
+def file_lock(path: Path) -> Generator[None]:
     """Exclusive lock across threads (a lock per path) and processes (flock)."""
     with _GUARD:
         local = _THREAD_LOCKS.setdefault(str(path), threading.Lock())

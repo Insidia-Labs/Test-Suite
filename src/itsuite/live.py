@@ -1,7 +1,5 @@
 """Start and stop an isolated live target, and run its setup script."""
 
-from __future__ import annotations
-
 import shutil
 import subprocess
 from collections.abc import Mapping
@@ -12,7 +10,8 @@ from typing import Any
 import yaml
 
 from itsuite import apt_pin, docker_ops
-from itsuite.docker_ops import ComposeProject, DockerError, Runner
+from itsuite.docker_ops import ComposeProject, DockerError
+from itsuite.enums import TargetProtocol
 from itsuite.isolation import (
     EDGE_NETWORK,
     IsolationError,
@@ -23,7 +22,7 @@ from itsuite.isolation import (
     with_model_gateway,
 )
 from itsuite.models import Expose, Runtime, Variant
-from itsuite.runner import clean_env
+from itsuite.runner import Runner, clean_env
 
 SETUP_TIMEOUT = 600
 
@@ -35,9 +34,8 @@ class LiveTarget:
     root_url: str
     exposes: tuple[Expose, ...]
     host_ports: Mapping[Expose, int]
-    networks: tuple[str, ...]
     base_path: str
-    scheme: str = "http"
+    scheme: TargetProtocol = TargetProtocol.HTTP
 
 
 def compose_file(runtime: Runtime, project_dir: Path, suite_root: Path) -> Path:
@@ -103,16 +101,26 @@ def load_spec(runtime: Runtime, project_dir: Path, suite_root: Path) -> dict[str
 
 
 def build_only(
-    runtime: Runtime, project_dir: Path, suite_root: Path, work: Path, name: str,
-    build_args: Mapping[str, str], runner: Runner = subprocess.run,
-) -> tuple[bool, str]:  # fmt: skip
+    runtime: Runtime,
+    project_dir: Path,
+    suite_root: Path,
+    work: Path,
+    name: str,
+    build_args: Mapping[str, str],
+    runner: Runner = subprocess.run,
+) -> tuple[bool, str]:
     """Build a target's images the way a run would, without starting anything."""
     spec = isolate(load_spec(runtime, project_dir, suite_root), {}, None, build_args)
     work.mkdir(parents=True, exist_ok=True)
     project = ComposeProject(name, _write_isolated(spec, work), project_dir)
     try:
-        done = runner(project.argv("build"), capture_output=True, text=True, check=False,
-                      timeout=docker_ops.UP_TIMEOUT)  # fmt: skip
+        done = runner(
+            project.argv("build"),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=docker_ops.UP_TIMEOUT,
+        )
     except subprocess.TimeoutExpired:
         return False, "build timed out"
     tail = " | ".join((done.stderr or "").strip().splitlines()[-2:])
@@ -152,16 +160,16 @@ def start(
     except DockerError, IsolationError:
         docker_ops.compose_down(project, runner)
         raise
-    networks = tuple(target_networks(isolated, project.name))
-    path = "" if runtime.protocol == "tcp" else runtime.base_path  # tcp:// URLs have no path
-    return LiveTarget(project, base_url, root_url, exposes, host_ports, networks, path,
-                      runtime.protocol)  # fmt: skip
+    path = (
+        "" if runtime.protocol == TargetProtocol.TCP else runtime.base_path
+    )  # tcp:// URLs have no path
+    return LiveTarget(project, base_url, root_url, exposes, host_ports, path, runtime.protocol)
 
 
 def _wait_ready(runtime: Runtime, port: int) -> tuple[str, str]:
     """(root URL, base URL) once the target answers: any HTTP status, or for a plain
     socket service, a greeting."""
-    if runtime.protocol == "tcp":
+    if runtime.protocol == TargetProtocol.TCP:
         url = f"tcp://127.0.0.1:{port}"
         if not docker_ops.wait_tcp("127.0.0.1", port):
             raise DockerError(f"{url} never greeted")
@@ -204,10 +212,14 @@ def endpoints(target: LiveTarget, container: bool) -> dict[str, str]:
     """Every exposed port's URL, for targets with more than one (one MCP server per port)."""
     scheme, path = target.scheme, target.base_path
     if container:
-        return {f"{e.service}:{e.port}": f"{scheme}://{gateway_name(e)}:{e.port}{path}"
-                for e in target.exposes}  # fmt: skip
-    return {f"{e.service}:{e.port}": f"{scheme}://127.0.0.1:{target.host_ports[e]}{path}"
-            for e in target.exposes}  # fmt: skip
+        return {
+            f"{e.service}:{e.port}": f"{scheme}://{gateway_name(e)}:{e.port}{path}"
+            for e in target.exposes
+        }
+    return {
+        f"{e.service}:{e.port}": f"{scheme}://127.0.0.1:{target.host_ports[e]}{path}"
+        for e in target.exposes
+    }
 
 
 def stop(target: LiveTarget, runner: Runner = subprocess.run) -> None:

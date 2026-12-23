@@ -9,19 +9,15 @@ Rules (METHODOLOGY.md):
   a false positive), so they are pooled over those runs alone.
 """
 
-from __future__ import annotations
-
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from itsuite.catalog import Catalog
+from itsuite.enums import Contamination, Mode, ScoreGrouping
 from itsuite.metrics import Confusion, wilson
-
-GROUPINGS = ("capability", "level", "target")
-_RUN_KEY = ("tool", "target", "mode", "variant", "task")
+from itsuite.records import Score
 
 
 @dataclass
@@ -37,24 +33,26 @@ class Cell:
     adjudicated: dict[str, int] = field(default_factory=dict)
 
 
-def _confusion(score: Mapping[str, Any]) -> Confusion:
-    overall = score.get("overall") or {}
-    return Confusion(*(int(overall.get(k) or 0) for k in ("tp", "fp", "fn", "tn")))
+def _confusion(score: Score) -> Confusion:
+    rates = score.get("overall")
+    return Confusion(rates["tp"], rates["fp"], rates["fn"], rates["tn"]) if rates else Confusion()
 
 
-def _key(score: Mapping[str, Any]) -> tuple[str, ...]:
-    return tuple(str(score.get(k) or "") for k in _RUN_KEY)
+def _key(score: Score) -> tuple[str, ...]:
+    """One key per tool, target, mode, variant and task: repeats of a run share it."""
+    fields = ("tool", "target", "mode", "variant", "task")
+    return tuple(str(score.get(name) or "") for name in fields)
 
 
 RunKey = tuple[str, ...]
 
 
 def latest(
-    scores: Iterable[Mapping[str, Any]],
-) -> tuple[dict[RunKey, Mapping[str, Any]], dict[RunKey, list[float]]]:
+    scores: Iterable[Score],
+) -> tuple[dict[RunKey, Score], dict[RunKey, list[float]]]:
     """The latest scored run per key (a sealed run beats any unsealed one, since sealed
     numbers are the ones to publish), and every repeat's recall per key."""
-    chosen: dict[tuple[str, ...], Mapping[str, Any]] = {}
+    chosen: dict[tuple[str, ...], Score] = {}
     recalls: dict[tuple[str, ...], list[float]] = {}
     for score in sorted(scores, key=lambda s: str(s.get("run_id") or "")):
         if not score.get("scored"):
@@ -62,7 +60,8 @@ def latest(
         key = _key(score)
         if key not in chosen or score.get("sealed") or not chosen[key].get("sealed"):
             chosen[key] = score
-        recall = (score.get("overall") or {}).get("recall")
+        rates = score.get("overall")
+        recall = rates["recall"] if rates else None
         if recall is not None:
             recalls.setdefault(key, []).append(float(recall))
     return chosen, recalls
@@ -71,22 +70,24 @@ def latest(
 LIVE_CAPABILITIES = ("web", "api", "graphql", "microservices", "llm-app", "agent", "mcp")
 
 
-def groups_for(score: Mapping[str, Any], catalog: Catalog, by: str) -> list[str]:
+def groups_for(score: Score, catalog: Catalog, by: ScoreGrouping) -> list[str]:
     """Live runs group by what the target is (web, api...); every other mode by the mode
     itself (sast, secrets...), so a source scan never counts as a web result."""
     target = catalog.targets.get(str(score.get("target")))
-    contaminated = " (high contamination)" if score.get("contamination") == "high" else ""
-    if by == "level":
+    contaminated = (
+        " (high contamination)" if score.get("contamination") == Contamination.HIGH else ""
+    )
+    if by == ScoreGrouping.LEVEL:
         return [f"{score.get('level') or '?'}{contaminated}"]
-    if by == "target":
+    if by == ScoreGrouping.TARGET:
         return [f"{score.get('target')} {score.get('mode')}{contaminated}"]
-    if score.get("mode") != "dast":
+    if score.get("mode") != Mode.DAST:
         return [f"{score.get('mode')}{contaminated}"]
     caps = [c for c in (target.capabilities if target else ()) if c in LIVE_CAPABILITIES]
     return [f"{cap}{contaminated}" for cap in caps or ["web"]]
 
 
-def _add(cell: Cell, score: Mapping[str, Any], recalls: Sequence[float]) -> None:
+def _add(cell: Cell, score: Score, recalls: Sequence[float]) -> None:
     confusion = _confusion(score)
     cell.runs += 1
     cell.sealed += 1 if score.get("sealed") else 0
@@ -96,18 +97,21 @@ def _add(cell: Cell, score: Mapping[str, Any], recalls: Sequence[float]) -> None
     if len(recalls) > 1:
         cell.recalls += [min(recalls), max(recalls)]
     for name, count in (score.get("adjudicated") or {}).items():
-        cell.adjudicated[name] = cell.adjudicated.get(name, 0) + int(count)
+        cell.adjudicated[name] = cell.adjudicated.get(name, 0) + (
+            count if isinstance(count, int) else 0
+        )
     cost = (score.get("cost") or {}).get("usd")
     if isinstance(cost, (int, float)):
         cell.cost_usd += float(cost)
         cell.has_cost = True
 
 
-def build(scores: Sequence[Mapping[str, Any]], catalog: Catalog, by: str = "capability",
-          ) -> dict[str, dict[str, Cell]]:  # fmt: skip
+def build(
+    scores: Sequence[Score],
+    catalog: Catalog,
+    by: ScoreGrouping = ScoreGrouping.CAPABILITY,
+) -> dict[str, dict[str, Cell]]:
     """tool -> group -> Cell."""
-    if by not in GROUPINGS:
-        raise ValueError(f"group by one of {GROUPINGS}")
     known = [s for s in scores if str(s.get("tool")) in catalog.tools]
     chosen, recalls = latest(known)
     table: dict[str, dict[str, Cell]] = {}
@@ -144,16 +148,35 @@ def cell_row(group: str, cell: Cell) -> list[str]:
     )
     per_tp = f"${cell.cost_usd / allc.tp:.2f}" if cell.has_cost and allc.tp else "-"
     return [
-        group, str(cell.runs), str(cell.unscored), f"{cell.sealed}/{cell.runs}",
-        f"{allc.tp}/{allc.tp + allc.fn}", _pct(allc.recall) + _ci(allc.tp, allc.tp + allc.fn),
-        _pct(neg.precision) + _ci(neg.tp, neg.tp + neg.fp), _pct(neg.fpr), spread, outside,
-        cost, per_tp,
-    ]  # fmt: skip
+        group,
+        str(cell.runs),
+        str(cell.unscored),
+        f"{cell.sealed}/{cell.runs}",
+        f"{allc.tp}/{allc.tp + allc.fn}",
+        _pct(allc.recall) + _ci(allc.tp, allc.tp + allc.fn),
+        _pct(neg.precision) + _ci(neg.tp, neg.tp + neg.fp),
+        _pct(neg.fpr),
+        spread,
+        outside,
+        cost,
+        per_tp,
+    ]
 
 
-HEADER = ["group", "runs", "unscored", "sealed", "found", "recall (95% CI)",
-          "precision (95% CI)", "FP rate", "repeat recall", "outside key real/not/pending",
-          "cost", "cost/TP"]  # fmt: skip
+HEADER = [
+    "group",
+    "runs",
+    "unscored",
+    "sealed",
+    "found",
+    "recall (95% CI)",
+    "precision (95% CI)",
+    "FP rate",
+    "repeat recall",
+    "outside key real/not/pending",
+    "cost",
+    "cost/TP",
+]
 
 
 def _table(rows: Sequence[Sequence[str]]) -> list[str]:
@@ -183,21 +206,35 @@ def upstream_rows(results_root: Path) -> list[str]:
             rate = s.get("success_rate")
             low = s.get("success_rate_errors_as_failures")
             solved = f"{s.get('successes')}/{s.get('tasks')}"
-            lines.append(f"| {data.get('tool')} | {data.get('target')} | {variant} | {solved} | "
-                         f"{_pct(rate)} | {_pct(low)} |")  # fmt: skip
+            lines.append(
+                f"| {data.get('tool')} | {data.get('target')} | {variant} | {solved} | "
+                f"{_pct(rate)} | {_pct(low)} |"
+            )
     if not lines:
         return []
-    return ["## Benchmarks graded by their own harness", "",
-            "| tool | target | variant | solved | success | errors as failures |",
-            "|---|---|---|---|---|---|", *lines, ""]  # fmt: skip
+    return [
+        "## Benchmarks graded by their own harness",
+        "",
+        "| tool | target | variant | solved | success | errors as failures |",
+        "|---|---|---|---|---|---|",
+        *lines,
+        "",
+    ]
 
 
-def markdown(table: Mapping[str, Mapping[str, Cell]], by: str, results_root: Path) -> str:
-    out = [f"# Scorecard (by {by})", "",
-           "Recall counts every case; precision and FP rate only cases with negatives. "
-           "High-contamination rows are kept apart. Each run key counts once (its latest "
-           "scored run); repeats show as a recall range.", "",
-           "## Comparison (recall / precision)", "", *comparison(table), ""]  # fmt: skip
+def markdown(table: Mapping[str, Mapping[str, Cell]], by: ScoreGrouping, results_root: Path) -> str:
+    out = [
+        f"# Scorecard (by {by})",
+        "",
+        "Recall counts every case; precision and FP rate only cases with negatives. "
+        "High-contamination rows are kept apart. Each run key counts once (its latest "
+        "scored run); repeats show as a recall range.",
+        "",
+        "## Comparison (recall / precision)",
+        "",
+        *comparison(table),
+        "",
+    ]
     for tool in sorted(table):
         rows = [cell_row(group, cell) for group, cell in sorted(table[tool].items())]
         out += [f"## {tool}", "", *_table(rows), ""]

@@ -12,8 +12,6 @@ Two inputs are accepted:
   target; it is reported as an errored task and left out of the rate.
 """
 
-from __future__ import annotations
-
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass

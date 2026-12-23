@@ -1,7 +1,5 @@
 """Build pinning: base images by digest and Debian apt sources at a fixed date."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import pytest

@@ -20,8 +20,6 @@ constraints file and ``PIP_CONSTRAINT`` right after ``FROM``, so every install i
 is held to those versions. The target's requirements file is left alone.
 """
 
-from __future__ import annotations
-
 import copy
 import re
 from collections.abc import Mapping, Sequence

@@ -1,7 +1,5 @@
 """The pinned model service for LLM-backed targets, and the gateway that reaches it."""
 
-from __future__ import annotations
-
 import json
 import subprocess
 from collections.abc import Sequence
@@ -75,8 +73,11 @@ def test_install_download_and_serve_command(tmp_path: Path) -> None:
 def test_bridge_ip_status_and_stop(tmp_path: Path) -> None:
     assert model_server.bridge_ip(Recorder(out="172.17.0.1\n")) == "172.17.0.1"
     assert model_server.status(tmp_path) is None and not model_server.stop(tmp_path)
-    write(tmp_path, "models/server.json", json.dumps({"model": "m", "pid": 0, "host": "127.0.0.1",
-                                                     "port": 1}))  # fmt: skip
+    write(
+        tmp_path,
+        "models/server.json",
+        json.dumps({"model": "m", "pid": 0, "host": "127.0.0.1", "port": 1}),
+    )
     assert model_server.status(tmp_path) is None  # pid not alive
     assert not model_server.stop(tmp_path) and not model_server.state_path(tmp_path).exists()
 

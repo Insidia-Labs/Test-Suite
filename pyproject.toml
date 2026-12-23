@@ -12,8 +12,12 @@ dev = [
   "pytest>=8.3",
   "pytest-cov>=6.0",
   "ruff>=0.8",
-  "mypy>=1.13",
   "types-PyYAML>=6.0.12",
+  "hypothesis>=6.100",
+  "shellcheck-py>=0.10",
+  "bandit>=1.9",
+  "pip-audit>=2.9",
+  "ty>=1.5.0",
 ]
 
 [project.scripts]
@@ -28,20 +32,38 @@ packages = ["src/itsuite"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=itsuite --cov-report=term-missing --cov-fail-under=80"
+# Integration tests need Docker, the network and installed tools; run them with
+# `pytest -m integration --no-cov`.
+addopts = '-m "not integration" --cov=itsuite --cov-report=term-missing --cov-fail-under=80'
+markers = ["integration: a real run with real targets, tools and Docker (opt in)"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py314"
 src = ["src", "tests"]
 
+[tool.ruff.per-file-target-version]
+# Adapter helpers run on the tools image's Python (3.12) or the host's
+"adapters/**/*.py" = "py312"
+
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
-[tool.mypy]
-strict = true
-python_version = "3.14"
-mypy_path = "src"
+[tool.bandit]
+# The harness runs tools and docker by design, always as argument lists, never through a
+# shell (B404, B603, B607). Seeded random picks which tasks a profile samples; it is not
+# used for secrets (B311).
+skips = ["B404", "B603", "B607", "B311"]
+
+[tool.ty.environment]
+python-version = "3.14"
+
+[tool.ty.src]
+# tests/ isn't checked yet: many tests still build models with plain strings
+include = ["src", "scripts", "adapters"]
+
+[tool.ty.terminal]
+error-on-warning = true
 
 [tool.ruff.lint.isort]
 known-first-party = ["itsuite", "conftest"]

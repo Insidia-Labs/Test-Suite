@@ -24,7 +24,7 @@ t=$(get security.php | token)
 post security.php "security=$level&seclev_submit=Submit&user_token=$t"
 
 page=$(get security.php)
-echo "$page" | grep -qi "security level is currently: <em>$level</em>" \
+grep -qi "security level is currently: <em>$level</em>" <<<"$page" \
   || { echo "security level $level was not set" >&2; exit 1; }
 
 session=$(awk '$6=="PHPSESSID"{print $7}' "$jar" | tail -1)

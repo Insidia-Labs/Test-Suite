@@ -7,8 +7,7 @@ missing from this table fails the build, so a DVWA update can't silently add
 unlabelled cases.
 """
 
-from __future__ import annotations
-
+from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Location
 
 # module directory -> (title in DVWA, CWEs)
@@ -66,7 +65,7 @@ def build(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=level,
         key_type="dvwa-modules",
-        match="token",
+        match=MatchKind.TOKEN,
         source_commit=ctx.commit,
         cases=cases,
         task=ctx.task,
@@ -74,4 +73,4 @@ def build(ctx: KeyContext) -> AnswerKey:
     )
 
 
-PLUGIN = KeyPlugin("dvwa-modules", "token", build)
+PLUGIN = KeyPlugin("dvwa-modules", MatchKind.TOKEN, build)

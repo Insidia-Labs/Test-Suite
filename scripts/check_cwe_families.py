@@ -5,8 +5,6 @@ Download the file from https://cwe.mitre.org/data/xml/cwec_latest.xml.zip first.
 Exits 1 if any edge in CWE_CHILD_OF is not a ChildOf link in that release.
 """
 
-from __future__ import annotations
-
 import sys
 import xml.etree.ElementTree as ET
 import zipfile

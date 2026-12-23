@@ -170,6 +170,19 @@ tool's findings there. Scores show adjudicated findings in their own block (real
 not real, pending) and never change the upstream key's numbers. Decisions proposed
 by an assistant say so in `by` and need a person's review.
 
+### 1.9 Contamination is labelled
+
+Each target has a `contamination` rating:
+
+- **high**: solutions are widely published and certainly in LLM training data
+  (Juice Shop, DVWA, WebGoat, OWASP Benchmark Java, Juliet).
+- **medium**: public, with some write-ups.
+- **low**: recent, or keeps its answers out of the public repo (for example
+  CVE-Bench's zero-day mode).
+
+Reports keep high-contamination targets in their own section. An LLM tool that
+scores well only there may be remembering answers rather than finding bugs.
+
 ### 1.10 How findings are matched
 
 - SARIF results of kind `pass`, `notApplicable` or `informational`, and suppressed
@@ -184,19 +197,6 @@ by an assistant say so in `by` and need a person's review.
   view are counted as `unresolved_paths`.
 - A live finding matches the most specific case token in its URL or logical
   location (`/users/v1/login` beats `/users/v1/{username}`).
-
-### 1.9 Contamination is labelled
-
-Each target has a `contamination` rating:
-
-- **high**: solutions are widely published and certainly in LLM training data
-  (Juice Shop, DVWA, WebGoat, OWASP Benchmark Java, Juliet).
-- **medium**: public, with some write-ups.
-- **low**: recent, or keeps its answers out of the public repo (for example
-  CVE-Bench's zero-day mode).
-
-Reports keep high-contamination targets in their own section. An LLM tool that
-scores well only there may be remembering answers rather than finding bugs.
 
 ### 1.11 LLM-backed targets run on one pinned model
 
@@ -229,7 +229,7 @@ the suite model as a plain completion.
 | Precision, recall, F1 (+ Wilson 95% CI) | Every key with positive and negative cases |
 | True and false positive rates, Youden index (TPR − FPR) | OWASP Benchmark, per category and averaged (the benchmark's own score) |
 | Recall + count of unmatched findings | Keys with positives only (real CVEs, Juice Shop) |
-| Success rate (+ Wilson CI), pass@k | Flags, AgentDojo attack success, upstream-scored benchmarks |
+| Success rate (+ Wilson CI) | Flags, AgentDojo attack success, upstream-scored benchmarks |
 | Wall time, cost, cost per true positive | Every run |
 
 ## 3. Levels

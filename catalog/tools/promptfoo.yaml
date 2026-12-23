@@ -1,6 +1,5 @@
 id: promptfoo
 name: promptfoo
-role: baseline
 version: 0.126.0
 source: https://github.com/promptfoo/promptfoo
 license: MIT

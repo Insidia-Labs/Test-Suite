@@ -1,7 +1,5 @@
 """Fetch a target at its pinned commit (or archive digest) and refuse anything else."""
 
-from __future__ import annotations
-
 import hashlib
 import os
 import shutil
@@ -13,10 +11,11 @@ from collections.abc import Callable, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from itsuite.enums import SourceKind
 from itsuite.locks import file_lock
 from itsuite.models import Source
+from itsuite.runner import Runner
 
-Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 GIT_TIMEOUT = 1800
 _SAFE_GIT = ("-c", "protocol.file.allow=never", "-c", "core.hooksPath=/dev/null")
 
@@ -95,17 +94,16 @@ def extract(archive: Path, dest: Path) -> None:
             bad = [n for n in bundle.namelist() if not safe_member(n)]
             if bad:
                 raise FetchError(f"archive has unsafe paths: {bad[:3]}")
-            bundle.extractall(dest)
+            # every name was checked by safe_member above
+            bundle.extractall(dest)  # nosec B202
         return
     with tarfile.open(archive) as bundle:
         members = bundle.getmembers()
         bad = [m.name for m in members if not safe_member(m.name) or not (m.isfile() or m.isdir())]
         if bad:
             raise FetchError(f"archive has unsafe paths, links or devices: {bad[:3]}")
-        if hasattr(tarfile, "data_filter"):  # drops setuid bits and odd modes too
-            bundle.extractall(dest, members=members, filter="data")
-        else:
-            bundle.extractall(dest, members=members)
+        # members were checked above; the data filter also drops setuid bits and odd modes
+        bundle.extractall(dest, members=members, filter="data")
 
 
 def download(
@@ -144,9 +142,9 @@ def fetch_archive(
 
 def fetch(source: Source, dest: Path, runner: Runner = subprocess.run) -> Path:
     """Fetch under a lock, so parallel runs of one target share one checkout safely."""
-    if source.kind not in ("git", "archive"):
+    if source.kind not in SourceKind:
         raise FetchError(f"unknown source kind {source.kind!r}")
     with file_lock(dest.parent / f".{dest.name}.lock"):
-        if source.kind == "git":
+        if source.kind == SourceKind.GIT:
             return fetch_git(source, dest, runner)
         return fetch_archive(source, dest)

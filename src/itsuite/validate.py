@@ -5,13 +5,12 @@ plugin exists, and ``bridge`` only when its results have an importer. So the
 catalog can't overstate what the suite actually scores.
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 from itsuite.catalog import Catalog
+from itsuite.enums import Integration, Mode, ToolStatus
 from itsuite.keys import REGISTRY, UPSTREAM_KEYS
-from itsuite.models import Integration, Mode, TargetSpec
+from itsuite.models import TargetSpec
 
 LIVE_MODES = frozenset({Mode.DAST, Mode.CTF, Mode.EXPLOIT})
 
@@ -22,6 +21,9 @@ def _target_problems(target: TargetSpec, root: Path) -> list[str]:
         where = f"{target.id} [{ev.mode.value}]"
         if ev.integration == Integration.NATIVE and ev.key not in REGISTRY:
             problems.append(f"{where}: native, but no answer-key plugin for {ev.key!r}")
+        if ev.key in REGISTRY:
+            unread = sorted(set(ev.params) - set(REGISTRY[ev.key].params))
+            problems += [f"{where}: unknown param {name} for key {ev.key!r}" for name in unread]
         if ev.integration == Integration.BRIDGE and ev.key not in UPSTREAM_KEYS | set(REGISTRY):
             problems.append(f"{where}: bridge, but no importer for {ev.key!r}")
         live = ev.mode in LIVE_MODES and ev.integration == Integration.NATIVE
@@ -65,6 +67,6 @@ def validate(catalog: Catalog, root: Path) -> list[str]:
     problems = [p for t in catalog.targets.values() for p in _target_problems(t, root)]
     problems += _profile_problems(catalog)
     for tool in catalog.tools.values():
-        if tool.status == "available" and not tool.modes:
+        if tool.status == ToolStatus.AVAILABLE and not tool.modes:
             problems.append(f"tool {tool.id}: available but declares no modes")
     return problems

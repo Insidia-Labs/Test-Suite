@@ -1,6 +1,5 @@
 id: garak
 name: NVIDIA garak
-role: baseline
 version: 0.17.1
 source: https://github.com/NVIDIA/garak
 license: Apache-2.0

@@ -6,11 +6,10 @@ hidden from the tool's view (see the target's ``view`` block); the scorer maps t
 opaque view paths back to these originals.
 """
 
-from __future__ import annotations
-
 import re
 from pathlib import Path
 
+from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Location
 
 _FIELD = re.compile(r"^\s*(vulnerable|cwe)\s*:\s*(\S+)\s*$", re.IGNORECASE)
@@ -45,7 +44,7 @@ def _case(path: Path, src: Path) -> Case:
 
 
 def build(ctx: KeyContext) -> AnswerKey:
-    folder = ctx.src / str(ctx.params.get("dataset_dir", "dataset"))
+    folder = ctx.src / "dataset"
     files = sorted(folder.rglob("*.c")) if folder.is_dir() else []
     if not files:
         raise KeyBuildError(f"{ctx.target_id}: no .c files under {folder.name}/")
@@ -53,7 +52,7 @@ def build(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="castle",
-        match="location",
+        match=MatchKind.LOCATION,
         source_commit=ctx.commit,
         cases=tuple(_case(p, ctx.src) for p in files),
         task=ctx.task,
@@ -61,4 +60,4 @@ def build(ctx: KeyContext) -> AnswerKey:
     )
 
 
-PLUGIN = KeyPlugin("castle", "location", build)
+PLUGIN = KeyPlugin("castle", MatchKind.LOCATION, build)

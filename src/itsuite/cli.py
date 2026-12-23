@@ -1,21 +1,20 @@
 """Command line: ``itsuite <command>``. Exit codes: 0 ok, 1 problems found, 2 usage error."""
 
-from __future__ import annotations
-
 import argparse
 import json
+import logging
 import os
 import random
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
 from itsuite import (
     FREEZE_DATE,
     __version__,
     adapter_check,
     adjudication,
+    docs,
     images,
     live,
     lock,
@@ -26,12 +25,23 @@ from itsuite import (
 )
 from itsuite import prepare as prepare_step
 from itsuite.catalog import Catalog, load_catalog
+from itsuite.enums import (
+    Integration,
+    Level,
+    Mode,
+    PinStatus,
+    RunStatus,
+    ScoreGrouping,
+    ToolStatus,
+    Verdict,
+)
 from itsuite.fetch import FetchError, fetch
 from itsuite.keys import REGISTRY
 from itsuite.keys.base import KeyBuildError, SealError
-from itsuite.models import CatalogError, Integration, Mode, Profile
+from itsuite.models import CatalogError, Profile
 from itsuite.orchestrate import RunError, RunRequest, SuitePaths, docker_available
 from itsuite.orchestrate import run as run_one
+from itsuite.records import Score
 from itsuite.report import load_scores, markdown
 from itsuite.scoring import score_run
 from itsuite.upstream import import_agentdojo, import_jsonl, summarize
@@ -107,7 +117,7 @@ def cmd_fetch(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
 
 def _request(args: argparse.Namespace, catalog: Catalog, profile: Profile | None) -> RunRequest:
     tool = catalog.tools[args.tool]
-    if tool.status != "available":
+    if tool.status != ToolStatus.AVAILABLE:
         raise RunError(f"{tool.id} is {tool.status}; see catalog/tools/{tool.id}.yaml")
     return RunRequest(
         tool=tool,
@@ -172,9 +182,7 @@ def profile_tasks(profile: Profile, catalog: Catalog, paths: SuitePaths) -> dict
         if entry.tasks or plugin is None or plugin.tasks is None or entry.target in found:
             continue
         src = fetch(target.source, paths.source_dir(target.source))
-        found[entry.target] = [
-            t.task_id for t in plugin.tasks(src, target.evaluation(entry.mode).params)
-        ]
+        found[entry.target] = [t.task_id for t in plugin.tasks(src)]
     return found
 
 
@@ -189,20 +197,28 @@ def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
     items = profile_runner.expand(plan, profile.repeat)
     ledger = profile_runner.Ledger(paths.results / f"profile-{profile.id}-{args.tool}.jsonl")
     todo = profile_runner.pending(items, ledger, args.resume)
-    print(f"{len(items)} runs planned ({len(plan)} x {profile.repeat} repeat(s), "
-          f"{profile.wall_seconds}s each); {len(todo)} to run, {args.jobs} at a time")  # fmt: skip
+    print(
+        f"{len(items)} runs planned ({len(plan)} x {profile.repeat} repeat(s), "
+        f"{profile.wall_seconds}s each); {len(todo)} to run, {args.jobs} at a time"
+    )
     if args.dry_run:
         for item in todo:
             print(f"  {item.target} {item.mode} {item.variant} {item.task} #{item.repeat}")
         return 0
 
-    def run_item(item: profile_runner.PlanItem) -> Mapping[str, Any]:
-        ns = argparse.Namespace(tool=args.tool, target=item.target, mode=item.mode,
-                                variant=item.variant, task=item.task, container=args.container,
-                                timeout=0)  # fmt: skip
+    def run_item(item: profile_runner.PlanItem) -> Score:
+        ns = argparse.Namespace(
+            tool=args.tool,
+            target=item.target,
+            mode=item.mode,
+            variant=item.variant,
+            task=item.task,
+            container=args.container,
+            timeout=0,
+        )
         return run_one(_request(ns, catalog, profile), paths)
 
-    def report(item: profile_runner.PlanItem, outcome: Mapping[str, Any]) -> None:
+    def report(item: profile_runner.PlanItem, outcome: profile_runner.Outcome) -> None:
         state = "scored" if outcome.get("scored") else f"NOT SCORED ({outcome.get('status')})"
         print(f"{item.target} {item.variant} {item.task} #{item.repeat}: {state}", flush=True)
 
@@ -277,11 +293,12 @@ def cmd_build_check(args: argparse.Namespace, catalog: Catalog, paths: SuitePath
         raise RunError(f"{target.id} has no live runtime")
     src = fetch(target.source, paths.source_dir(target.source))
     plugin = REGISTRY.get(target.evaluations[0].key)
-    tasks = [t.subdir for t in plugin.tasks(src, {})] if plugin and plugin.tasks else [""]
+    tasks = [t.subdir for t in plugin.tasks(src)] if plugin and plugin.tasks else [""]
     if args.sample and len(tasks) > args.sample:
         tasks = sorted(random.Random(args.seed).sample(tasks, args.sample))
-    args_for_build = {k: v.replace("{flag}", "FLAG{build-check}")
-                      for k, v in target.runtime.build_args.items()}  # fmt: skip
+    args_for_build = {
+        k: v.replace("{flag}", "FLAG{build-check}") for k, v in target.runtime.build_args.items()
+    }
     failed = 0
     for subdir in tasks:
         name = "its-build-" + (subdir.rsplit("/", 1)[-1].lower() or target.id)
@@ -303,17 +320,20 @@ def cmd_check_adapter(args: argparse.Namespace, catalog: Catalog, paths: SuitePa
         raise RunError(f"{tool.id} has no {mode.value} adapter")
     source = str(Path(args.source).resolve()) if args.source else ""
     result = adapter_check.check(tool, mode, paths.root, source, args.url or "", args.timeout)
-    print(f"{tool.id} {mode.value}: {result.status}; findings: {result.findings}; "
-          f"version: {result.reported_version or '?'}; output: {result.out_dir}")  # fmt: skip
+    print(
+        f"{tool.id} {mode.value}: {result.status}; findings: {result.findings}; "
+        f"version: {result.reported_version or '?'}; output: {result.out_dir}"
+    )
     if result.detail:
         print(result.detail, file=sys.stderr)
-    return 0 if result.status == "ok" else 1
+    return 0 if result.status == RunStatus.OK else 1
 
 
 def cmd_scorecard(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     root = Path(args.results) if args.results else paths.results
-    table = scorecard.build(load_scores(root), catalog, args.by)
-    text = scorecard.markdown(table, args.by, root)
+    by = ScoreGrouping(args.by)
+    table = scorecard.build(load_scores(root), catalog, by)
+    text = scorecard.markdown(table, by, root)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
         print(f"wrote {args.out}")
@@ -332,8 +352,18 @@ def _run_dir(paths: SuitePaths, run_id: str) -> Path:
 def cmd_adjudicate(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     run_dir = _run_dir(paths, args.run)
     if args.action == "mark":
-        ids = adjudication.mark(paths.root, run_dir, args.index, args.verdict, args.note or "",
-                                args.by or "", args.any_variant)  # fmt: skip
+        if args.verdict is None:
+            raise RunError("mark needs --verdict")
+        verdict = Verdict(args.verdict)
+        ids = adjudication.mark(
+            paths.root,
+            run_dir,
+            args.index,
+            verdict,
+            args.note or "",
+            args.by or "",
+            args.any_variant,
+        )
         print(f"recorded {', '.join(ids)}; run `itsuite rescore --all` to apply")
         return 0
     rows = adjudication.pending_rows(run_dir)
@@ -348,12 +378,17 @@ def cmd_adjudicate(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths
 
 
 def cmd_rescore(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    dirs = ([p.parent for p in sorted(paths.results.glob("*/run.json"))] if args.all
-            else [_run_dir(paths, r) for r in args.runs])  # fmt: skip
+    dirs = (
+        [p.parent for p in sorted(paths.results.glob("*/run.json"))]
+        if args.all
+        else [_run_dir(paths, r) for r in args.runs]
+    )
     for run_dir in dirs:
         score = score_run(run_dir, paths.keys, paths.root)
-        print(f"{run_dir.name}: {'scored' if score.get('scored') else 'not scored'}; "
-              f"adjudicated {score.get('adjudicated')}")  # fmt: skip
+        print(
+            f"{run_dir.name}: {'scored' if score.get('scored') else 'not scored'}; "
+            f"adjudicated {score.get('adjudicated')}"
+        )
     return 0
 
 
@@ -387,7 +422,7 @@ def cmd_lock(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> i
         for problem in problems:
             pin = problem.pin
             print(f"{problem.status}: {pin.kind} {pin.ref} ({pin.used_by}): {problem.detail}")
-        gone = sum(p.status == "missing" for p in problems)
+        gone = sum(p.status == PinStatus.MISSING for p in problems)
         print(f"{len(pins)} pins checked: {gone} gone upstream, {len(problems) - gone} not checked")
         return 1 if problems else 0
     changes = lock.stale(paths.root, pins)
@@ -401,6 +436,18 @@ def cmd_lock(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> i
     return 0
 
 
+def cmd_docs(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
+    """Write the catalog's facts into the docs, or check they are up to date (--check)."""
+    if args.check:
+        changed = docs.stale(paths.root, catalog)
+        for name in changed:
+            print(f"{name} is out of date: run itsuite docs")
+        return 1 if changed else 0
+    changed = docs.write(paths.root, catalog)
+    print(f"wrote {', '.join(changed)}" if changed else "docs are up to date")
+    return 0
+
+
 def cmd_doctor(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     print(f"itsuite {__version__} (frozen {FREEZE_DATE}), root {paths.root}")
     print(f"answer-key plugins: {', '.join(sorted(REGISTRY))}")
@@ -409,30 +456,38 @@ def cmd_doctor(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) ->
     return 0 if has_docker else 1
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="itsuite", description=__doc__)
-    parser.add_argument("--version", action="version", version=__version__)
-    sub = parser.add_subparsers(dest="command", required=True)
+type Subcommands = argparse._SubParsersAction[argparse.ArgumentParser]
+
+
+def _catalog_commands(sub: Subcommands) -> None:
     ls = sub.add_parser("list", help="list targets")
-    ls.add_argument("--level", choices=[f"L{i}" for i in range(5)])
+    ls.add_argument("--level", choices=[level.value for level in Level])
     ls.add_argument("--mode", choices=[m.value for m in Mode])
     sub.add_parser("validate", help="check the catalog")
     lk = sub.add_parser("lock", help="write suite.lock.json, or check it or the pins")
     lk_mode = lk.add_mutually_exclusive_group()
-    lk_mode.add_argument(
-        "--check", action="store_true", help="fail if the lock file is out of date"
-    )
+    lk_mode.add_argument("--check", action="store_true", help="fail if the lock file is stale")
     lk_mode.add_argument("--online", action="store_true", help="check every pin still resolves")
     sub.add_parser("doctor", help="check docker and plugins")
-    fe = sub.add_parser("fetch", help="fetch a target (or all) at its pinned commit")
-    fe.add_argument("target")
-    for name in ("run", "profile"):
-        p = sub.add_parser(
-            name, help=f"{name} a tool against {'a target' if name == 'run' else 'a profile'}"
-        )
+    dc = sub.add_parser("docs", help="write the catalog's facts into README.md and docs/")
+    dc.add_argument("--check", action="store_true", help="fail if they are out of date")
+    sub.add_parser("fetch", help="fetch a target (or all) at its pinned commit").add_argument(
+        "target"
+    )
+    pr = sub.add_parser("prepare", help="run a target's documented setup step (e.g. CredData)")
+    pr.add_argument("target")
+    bc = sub.add_parser("build-check", help="build a live target's images with the pins")
+    bc.add_argument("target")
+    bc.add_argument("--sample", type=int, default=0)
+    bc.add_argument("--seed", type=int, default=0)
+
+
+def _run_commands(sub: Subcommands) -> None:
+    run_p = sub.add_parser("run", help="run a tool against a target")
+    prof = sub.add_parser("profile", help="profile a tool against a profile")
+    for p in (run_p, prof):
         p.add_argument("--tool", required=True)
         p.add_argument("--container", action="store_true", help="sealed run in the tool's image")
-    run_p = sub.choices["run"]
     run_p.add_argument("--target", required=True)
     run_p.add_argument("--mode", required=True, choices=[m.value for m in Mode])
     run_p.add_argument("--variant", default="default")
@@ -440,53 +495,61 @@ def build_parser() -> argparse.ArgumentParser:
     run_p.add_argument("--timeout", type=int, default=3600)
     run_p.add_argument("--repeat", type=int, default=1)
     run_p.add_argument("--keep-view", action="store_true")
-    prof = sub.choices["profile"]
     prof.add_argument("profile")
     prof.add_argument("--dry-run", action="store_true")
     prof.add_argument("--jobs", type=int, default=1, help="runs at the same time")
     prof.add_argument("--resume", action="store_true", help="skip runs the ledger has scored")
-    imp = sub.add_parser("import-upstream", help="import results from a bridge benchmark")
-    imp.add_argument("path")
-    imp.add_argument("--format", choices=["agentdojo", "jsonl"], required=True)
-    imp.add_argument("--tool", required=True)
-    imp.add_argument("--target", required=True)
-    tl = sub.add_parser("tools", help="install tools at their pinned versions, or list them")
-    tl.add_argument("action", choices=["install", "list", "image"])
-    tl.add_argument("ids", nargs="*")
-    tl.add_argument("--all", action="store_true")
-    bc = sub.add_parser("build-check", help="build a live target's images with the pins")
-    bc.add_argument("target")
-    bc.add_argument("--sample", type=int, default=0)
-    bc.add_argument("--seed", type=int, default=0)
-    pr = sub.add_parser("prepare", help="run a target's documented setup step (e.g. CredData)")
-    pr.add_argument("target")
     ca = sub.add_parser("check-adapter", help="run one adapter once and check its output parses")
     ca.add_argument("--tool", required=True)
     ca.add_argument("--mode", required=True, choices=[m.value for m in Mode])
     ca.add_argument("--source", help="folder to scan (source modes)")
     ca.add_argument("--url", help="URL to scan (live modes)")
     ca.add_argument("--timeout", type=int, default=1800)
+
+
+def _result_commands(sub: Subcommands) -> None:
+    imp = sub.add_parser("import-upstream", help="import results from a bridge benchmark")
+    imp.add_argument("path")
+    imp.add_argument("--format", choices=["agentdojo", "jsonl"], required=True)
+    imp.add_argument("--tool", required=True)
+    imp.add_argument("--target", required=True)
     ad = sub.add_parser("adjudicate", help="show or decide a run's unmatched findings")
     ad.add_argument("action", choices=["show", "mark"])
     ad.add_argument("run")
     ad.add_argument("index", type=int, nargs="*")
-    ad.add_argument("--verdict", choices=adjudication.VERDICTS)
+    ad.add_argument("--verdict", choices=[v.value for v in Verdict])
     ad.add_argument("--note")
     ad.add_argument("--by", help="who decided")
     ad.add_argument("--any-variant", action="store_true", help="applies to every variant")
     rs = sub.add_parser("rescore", help="score runs again (after new adjudications)")
     rs.add_argument("runs", nargs="*")
     rs.add_argument("--all", action="store_true")
-    md = sub.add_parser("model", help="serve the pinned model LLM-backed targets use (vLLM)")
-    md.add_argument("action", choices=["install", "serve", "status", "stop"])
-    md.add_argument("model", nargs="?")
     sc = sub.add_parser("scorecard", help="per-tool scorecard and comparison")
-    sc.add_argument("--by", choices=scorecard.GROUPINGS, default="capability")
+    groupings = [g.value for g in ScoreGrouping]
+    sc.add_argument("--by", choices=groupings, default=ScoreGrouping.CAPABILITY.value)
     sc.add_argument("--results")
     sc.add_argument("--out", help="write Markdown here instead of printing it")
     rep = sub.add_parser("report", help="summarize scored runs")
     rep.add_argument("--results")
     rep.add_argument("--json", action="store_true")
+
+
+def _setup_commands(sub: Subcommands) -> None:
+    tl = sub.add_parser("tools", help="install tools at their pinned versions, or list them")
+    tl.add_argument("action", choices=["install", "list", "image"])
+    tl.add_argument("ids", nargs="*")
+    tl.add_argument("--all", action="store_true")
+    md = sub.add_parser("model", help="serve the pinned model LLM-backed targets use (vLLM)")
+    md.add_argument("action", choices=["install", "serve", "status", "stop"])
+    md.add_argument("model", nargs="?")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="itsuite", description=__doc__)
+    parser.add_argument("--version", action="version", version=__version__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for add in (_catalog_commands, _run_commands, _result_commands, _setup_commands):
+        add(sub)
     return parser
 
 
@@ -500,6 +563,7 @@ COMMANDS = {
     "import-upstream": cmd_import,
     "report": cmd_report,
     "doctor": cmd_doctor,
+    "docs": cmd_docs,
     "tools": cmd_tools,
     "check-adapter": cmd_check_adapter,
     "prepare": cmd_prepare,
@@ -513,6 +577,7 @@ COMMANDS = {
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    logging.basicConfig(format="%(levelname)s %(name)s: %(message)s", level=logging.WARNING)
     try:
         paths = SuitePaths(find_root(Path.cwd()))
         catalog = load_catalog(paths.root)

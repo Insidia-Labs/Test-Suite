@@ -1,7 +1,5 @@
 """Answer keys: what is true about a target, built from upstream data and sealed."""
 
-from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -11,10 +9,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from itsuite.enums import MatchKind
 from itsuite.locks import file_lock
 from itsuite.models import Source, Variant
-
-MATCH_KINDS = ("token", "location", "flag", "challenge")
 
 
 class KeyBuildError(RuntimeError):
@@ -48,7 +45,7 @@ class AnswerKey:
     target: str
     variant: str
     key_type: str
-    match: str
+    match: MatchKind
     source_commit: str
     cases: tuple[Case, ...]
     task: str = ""
@@ -90,22 +87,20 @@ class KeyContext:
     params: Mapping[str, Any] = field(default_factory=dict)
     task: str = ""
     task_src: Path | None = None  # the task's own checkout, for keys that read code
+    flag: str = ""  # this run's fresh flag, for keys whose flag is set at build time
+    rotation: Mapping[str, str] = field(default_factory=dict)  # published flag -> fresh flag
 
 
 @dataclass(frozen=True)
 class KeyPlugin:
     key_type: str
-    match: str
+    match: MatchKind
     build: Callable[[KeyContext], AnswerKey]
-    tasks: Callable[[Path, Mapping[str, Any]], list[Task]] | None = None
+    tasks: Callable[[Path], list[Task]] | None = None
     # The target's own published flags. Each run replaces them with fresh random ones
     # (in a copy of the build source), so a remembered flag scores nothing.
     rotates: Callable[[Path], list[str]] | None = None
-
-
-def label(variant: Variant, upstream: bool) -> bool:
-    """A variant's fixed label wins over the per-case upstream label."""
-    return upstream if variant.positive is None else variant.positive
+    params: tuple[str, ...] = ()  # the manifest params this key reads
 
 
 def key_to_dict(key: AnswerKey) -> dict[str, Any]:
@@ -155,7 +150,7 @@ def key_from_dict(data: Mapping[str, Any]) -> AnswerKey:
         target=data["target"],
         variant=data["variant"],
         key_type=data["key_type"],
-        match=data["match"],
+        match=MatchKind(data["match"]),
         source_commit=data["source_commit"],
         cases=cases,
         task=data.get("task", ""),
@@ -207,7 +202,7 @@ class KeyStore:
         self.root.mkdir(parents=True, exist_ok=True)
         value = digest(key)
         _write_atomic(self._path(value), json.dumps(key_to_dict(key), indent=1))
-        if key.match == "flag":
+        if key.match == MatchKind.FLAG:
             return value
         with file_lock(self.root / ".keys.lock"):
             return self._seal_locked(key, value)

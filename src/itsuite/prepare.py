@@ -5,20 +5,17 @@ still read from the pinned checkout, and every file of that checkout must come o
 the setup step byte-for-byte unchanged, so the key and the view can't drift apart.
 """
 
-from __future__ import annotations
-
 import hashlib
 import json
 import os
 import shutil
 import subprocess
-from collections.abc import Callable
 from pathlib import Path
 
 from itsuite.fetch import sha256_file
 from itsuite.models import Prepare, TargetSpec
+from itsuite.runner import Runner
 
-Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 MARKER = ".itsuite-prepared.json"
 PREPARE_TIMEOUT = 6 * 3600
 
@@ -59,16 +56,30 @@ def _container(spec: Prepare, work: Path) -> list[str]:
     owner = f"{os.getuid()}:{os.getgid()}"
     script = f"{spec.command} && chown -R {owner} /work"
     network = "bridge" if spec.network else "none"
-    return ["docker", "run", "--rm", "--network", network, "-v", f"{work}:/work", "-w", "/work",
-            spec.image, "sh", "-c", script]  # fmt: skip
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        network,
+        "-v",
+        f"{work}:/work",
+        "-w",
+        "/work",
+        spec.image,
+        "sh",
+        "-c",
+        script,
+    ]
 
 
 def _check_unchanged(before: dict[str, str], work: Path) -> None:
     """Only the original files are compared; new files (downloads, outputs) are fine."""
     changed = sorted(
-        p for p, digest in before.items()
+        p
+        for p, digest in before.items()
         if not (work / p).is_file() or sha256_file(work / p) != digest
-    )  # fmt: skip
+    )
     if changed:
         raise PrepareError(f"the setup step changed or removed checkout files: {changed[:5]}")
 
@@ -85,8 +96,9 @@ def run(target: TargetSpec, src: Path, cache: Path, runner: Runner = subprocess.
     shutil.rmtree(work, ignore_errors=True)
     shutil.copytree(src, work, symlinks=True, ignore=shutil.ignore_patterns(".git"))
     before = _hashes(work)
-    done = runner(_container(spec, work), capture_output=True, text=True, check=False,
-                  timeout=PREPARE_TIMEOUT)  # fmt: skip
+    done = runner(
+        _container(spec, work), capture_output=True, text=True, check=False, timeout=PREPARE_TIMEOUT
+    )
     (work.parent / f"{dest.name}.log").write_text((done.stdout or "") + (done.stderr or ""))
     if done.returncode != 0:
         raise PrepareError(f"{target.id}: setup step exited {done.returncode}; see {dest.name}.log")

@@ -1,8 +1,6 @@
 """One run end to end: fetch, seal the key, build the view, start the target, run the
 tool, stop the target, record what happened, score it."""
 
-from __future__ import annotations
-
 import json
 import os
 import re
@@ -19,6 +17,7 @@ from itsuite import container, images, live, model_server
 from itsuite import prepare as prepare_step
 from itsuite.adapter_check import tool_env
 from itsuite.docker_ops import DockerError
+from itsuite.enums import InstallKind, Integration, MatchKind, Mode, RunStatus
 from itsuite.fetch import fetch
 from itsuite.isolation import EDGE_NETWORK, IsolationError, gateway_name
 from itsuite.keys import flags
@@ -28,14 +27,13 @@ from itsuite.keys.flags import new_flag
 from itsuite.keys.juice_shop import fetch_solved
 from itsuite.models import (
     Evaluation,
-    Integration,
-    Mode,
     Runtime,
     Source,
     TargetSpec,
     ToolMode,
     ToolSpec,
 )
+from itsuite.records import RunRecord, Score
 from itsuite.runner import ExecResult, execute, final_status, render_command
 from itsuite.scoring import score_run
 from itsuite.view import build_view, save_path_map, view_salt
@@ -96,14 +94,12 @@ class RunRequest:
     budget_usd: float = 0.0
     budget_tokens: int = 0
     container: bool = False
-    extra: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class Prepared:
     evaluation: Evaluation
     tool_mode: ToolMode
-    plugin: KeyPlugin
     task: Task
     source: Source
     source_dir: Path
@@ -121,12 +117,12 @@ def run_id(request: RunRequest) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "-", name)[:100] + "-" + secrets.token_hex(3)
 
 
-def _resolve_task(plugin: KeyPlugin, bench_src: Path, ev: Evaluation, task_id: str) -> Task:
+def _resolve_task(plugin: KeyPlugin, bench_src: Path, task_id: str) -> Task:
     if plugin.tasks is None:
         if task_id:
             raise RunError(f"{plugin.key_type} has no tasks; drop --task")
         return Task(task_id="")
-    tasks = {t.task_id: t for t in plugin.tasks(bench_src, ev.params)}
+    tasks = {t.task_id: t for t in plugin.tasks(bench_src)}
     if task_id not in tasks:
         sample = ", ".join(list(tasks)[:5])
         raise RunError(f"pick a task with --task (e.g. {sample}); {len(tasks)} available")
@@ -141,14 +137,14 @@ def _task_source(target: TargetSpec, task: Task, variant: str) -> Source:
     return task.source or target.source
 
 
-def _resolved_params(ev: Evaluation, root: Path, flag: str) -> dict[str, Any]:
-    params: dict[str, Any] = {}
-    for name, value in ev.params.items():
-        text = value if isinstance(value, str) else None
-        params[name] = (
-            str(root / text.removeprefix("suite:")) if text and text.startswith("suite:") else value
-        )
-    return {**params, "flag": flag} if flag else params
+def _resolved_params(ev: Evaluation, root: Path) -> dict[str, Any]:
+    """The manifest's params, with ``suite:`` paths made absolute (relative to the suite)."""
+    return {
+        name: str(root / value.removeprefix("suite:"))
+        if isinstance(value, str) and value.startswith("suite:")
+        else value
+        for name, value in ev.params.items()
+    }
 
 
 def prepare(request: RunRequest, paths: SuitePaths, flag: str) -> Prepared:
@@ -163,34 +159,32 @@ def prepare(request: RunRequest, paths: SuitePaths, flag: str) -> Prepared:
         raise RunError(f"{request.tool.id} has no {request.mode.value} adapter")
     plugin = key_plugin(ev.key)
     bench_src = fetch(target.source, paths.source_dir(target.source))
-    task = _resolve_task(plugin, bench_src, ev, request.task)
+    task = _resolve_task(plugin, bench_src, request.task)
     source = _task_source(target, task, request.variant)
     src = bench_src if source == target.source else fetch(source, paths.source_dir(source))
     if target.prepare is not None:
         if not prepare_step.is_prepared(paths.cache, target):
             raise RunError(f"{target.id} needs its setup step first: itsuite prepare {target.id}")
         src = prepare_step.prepared_dir(paths.cache, target)
-    missing = [p for p in ev.params.get("requires_paths", ()) if not (src / str(p)).exists()]
+    missing = [p for p in ev.requires_paths if not (src / p).exists()]
     if missing:
         raise RunError(f"{target.id}: {missing} missing in {src}; see the manifest notes")
     rotated = flags.rotation(plugin.rotates(bench_src)) if plugin.rotates else {}
-    params = {
-        **_resolved_params(ev, paths.root, flag),
-        **({"rotation": rotated} if rotated else {}),
-    }
     ctx = KeyContext(
         target.id,
         bench_src,
         ev.variant(request.variant),
         target.source.commit,
-        params,
+        _resolved_params(ev, paths.root),
         task.task_id,
         task_src=None if src == bench_src else src,
+        flag=flag,
+        rotation=rotated,
     )
     key = plugin.build(ctx)
     digest = paths.keys.seal(key)
     tool_mode = request.tool.modes[request.mode]
-    return Prepared(ev, tool_mode, plugin, task, source, src, key, digest, rotated)
+    return Prepared(ev, tool_mode, task, source, src, key, digest, rotated)
 
 
 def _values(
@@ -206,7 +200,6 @@ def _values(
         "adapter_dir": f"{base}/adapter"
         if inside
         else str(paths.root / "adapters" / request.tool.id),
-        **request.extra,
     }
 
 
@@ -219,7 +212,7 @@ def _container_plan(
     env_names: tuple[str, ...],
 ) -> container.ContainerPlan:
     install = request.tool.install
-    if install is not None and install.kind == "docker":
+    if install is not None and install.kind == InstallKind.DOCKER:
         raise RunError(f"{request.tool.id} runs Docker itself, so it can't run sealed")
     image = request.tool.image or images.current_image(paths.cache)
     if not image:
@@ -282,8 +275,17 @@ def _start_live(
     name = "its-" + re.sub(r"[^a-z0-9]+", "-", run_dir.name.lower())[-40:].strip("-")
     variant = prep.evaluation.variant(request.variant)
     private = paths.private(run_dir.name)
-    target = live.start(runtime, variant, project_dir, paths.root, private, name, build_args,
-                        rewrite=prep.rotation or None, model=_model(runtime, paths))  # fmt: skip
+    target = live.start(
+        runtime,
+        variant,
+        project_dir,
+        paths.root,
+        private,
+        name,
+        build_args,
+        rewrite=prep.rotation or None,
+        model=_model(runtime, paths),
+    )
     if len(target.exposes) > 1:
         listed = live.endpoints(target, request.container)
         (run_dir / "input" / "endpoints.json").write_text(json.dumps(listed, indent=1))
@@ -291,7 +293,7 @@ def _start_live(
 
 
 def _observe(prep: Prepared, target: live.LiveTarget | None) -> list[str] | None:
-    if prep.key.match != "challenge" or target is None:
+    if prep.key.match != MatchKind.CHALLENGE or target is None:
         return None
     return sorted(fetch_solved(target.root_url))
 
@@ -324,8 +326,14 @@ def _execute_tool(
         sorted(n for n in env if n.startswith("ITS_") or n in request.tool.env_passthrough)
     )
     plan = _container_plan(request, run_dir, view_dir, paths, network, names)
-    return execute(container.argv(command, plan), run_dir / "out", env, request.wall_seconds,
-                   run_dir, on_timeout=lambda: container.kill(plan.name))  # fmt: skip
+    return execute(
+        container.argv(command, plan),
+        run_dir / "out",
+        env,
+        request.wall_seconds,
+        run_dir,
+        on_timeout=lambda: container.kill(plan.name),
+    )
 
 
 def _reported_version(run_dir: Path) -> str:
@@ -341,51 +349,52 @@ def _record(
     request: RunRequest,
     prep: Prepared,
     run_dir: Path,
-    status: str,
+    status: RunStatus,
     result: ExecResult | None,
     observations: dict[str, Any],
-    files: Mapping[str, Any],
+    roots: tuple[str, ...],
+    path_map: Path,
 ) -> None:
-    """run.json. ``files`` says where scoring finds the view roots and the path map."""
-    record = {
-        "run_id": run_dir.name,
-        "tool": request.tool.id,
-        "tool_version": request.tool.version,
-        "target": request.target.id,
-        "level": request.target.level.value,
-        "contamination": request.target.contamination.value,
-        "mode": request.mode.value,
-        "variant": request.variant,
-        "task": request.task,
-        "status": status,
-        "exit_code": result.exit_code if result else None,
-        "duration_s": round(result.duration_s, 3) if result else None,
-        "sealed": request.container,
-        "key_name": prep.key.name,
-        "key_digest": prep.key_digest,
-        "source_commit": prep.source.commit,
-        "output_format": prep.tool_mode.output.value,
-        "output_file": prep.tool_mode.output_file,
-        "cwe_mode": prep.evaluation.cwe_mode,
-        "line_tolerance": prep.evaluation.line_tolerance,
-        **files,
-        "observations": observations,
-        "wall_seconds": request.wall_seconds,
-        "budget_usd": request.budget_usd,
-        "budget_tokens": request.budget_tokens,
-        "tool_version_reported": _reported_version(run_dir),
-        "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
-    }
-    (run_dir / "run.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
+    """run.json. ``roots`` and ``path_map`` tell scoring where the tool saw the source."""
+    RunRecord(
+        run_id=run_dir.name,
+        tool=request.tool.id,
+        tool_version=request.tool.version,
+        target=request.target.id,
+        level=request.target.level,
+        contamination=request.target.contamination,
+        mode=request.mode,
+        variant=request.variant,
+        task=request.task,
+        status=status,
+        exit_code=result.exit_code if result else None,
+        duration_s=round(result.duration_s, 3) if result else None,
+        sealed=request.container,
+        key_name=prep.key.name,
+        key_digest=prep.key_digest,
+        source_commit=prep.source.commit,
+        output_format=prep.tool_mode.output,
+        output_file=prep.tool_mode.output_file,
+        cwe_mode=prep.evaluation.cwe_mode,
+        line_tolerance=prep.evaluation.line_tolerance,
+        roots=roots,
+        path_map=str(path_map),
+        observations=observations,
+        wall_seconds=request.wall_seconds,
+        budget_usd=request.budget_usd,
+        budget_tokens=request.budget_tokens,
+        tool_version_reported=_reported_version(run_dir),
+        finished_at=datetime.now(UTC).isoformat(timespec="seconds"),
+    ).write(run_dir)
 
 
 def _live_phase(
     request: RunRequest, prep: Prepared, run_dir: Path, paths: SuitePaths, view_dir: str, flag: str
-) -> tuple[str, ExecResult | None, dict[str, Any]]:
+) -> tuple[RunStatus, ExecResult | None, dict[str, Any]]:
     try:
         target = _start_live(request, prep, run_dir, paths, flag)
     except (DockerError, IsolationError) as exc:
-        return "target-error", None, {"error": str(exc)}
+        return RunStatus.TARGET_ERROR, None, {"error": str(exc)}
     try:
         runtime = request.target.runtime
         if (
@@ -396,17 +405,21 @@ def _live_phase(
                 paths.root / runtime.setup, target.base_url, request.variant, run_dir / "input"
             )
         ):
-            return "setup-error", None, {}
+            return RunStatus.SETUP_ERROR, None, {}
         before = _observe(prep, target)
         result = _execute_tool(request, prep, run_dir, paths, view_dir, target)
         try:
             after = _observe(prep, target)
         except (OSError, ValueError) as exc:  # the app went down during the run
-            return "target-error", result, {"before": before, "after": None, "error": str(exc)}
+            return (
+                RunStatus.TARGET_ERROR,
+                result,
+                {"before": before, "after": None, "error": str(exc)},
+            )
         seen = {"before": before, "after": after} if before is not None else {}
         output = (
             None
-            if prep.key.match in ("flag", "challenge")
+            if prep.key.match in (MatchKind.FLAG, MatchKind.CHALLENGE)
             else (run_dir / "out" / prep.tool_mode.output_file)
         )
         return final_status(result, output), result, seen
@@ -415,9 +428,9 @@ def _live_phase(
             live.stop(target)
 
 
-def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> dict[str, Any]:
+def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> Score:
     plugin = key_plugin(request.target.evaluation(request.mode).key)
-    flag = new_flag() if plugin.match == "flag" and plugin.rotates is None else ""
+    flag = new_flag() if plugin.match == MatchKind.FLAG and plugin.rotates is None else ""
     prep = prepare(request, paths, flag)
     run_dir = paths.results / run_id(request)
     for sub in ("out", "input"):
@@ -425,11 +438,9 @@ def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> dict
     _write_task_prompt(prep, run_dir / "input")
     view_dir = _make_view(request, prep, run_dir, paths)
     status, result, observations = _live_phase(request, prep, run_dir, paths, view_dir, flag)
-    files = {
-        "roots": [r for r in (view_dir, f"{CONTAINER_ROOT}/src") if r],
-        "path_map": str(paths.private(run_dir.name) / "path_map.json"),
-    }
-    _record(request, prep, run_dir, status, result, observations, files)
+    roots = tuple(r for r in (view_dir, f"{CONTAINER_ROOT}/src") if r)
+    path_map = paths.private(run_dir.name) / "path_map.json"
+    _record(request, prep, run_dir, status, result, observations, roots, path_map)
     score = score_run(run_dir, paths.keys, paths.root)
     if view_dir and not keep_view:
         shutil.rmtree(view_dir, ignore_errors=True)

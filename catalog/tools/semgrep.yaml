@@ -1,6 +1,5 @@
 id: semgrep
 name: Semgrep CE
-role: baseline
 version: 1.186.0
 source: https://github.com/semgrep/semgrep
 license: LGPL-2.1-or-later

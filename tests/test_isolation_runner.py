@@ -1,7 +1,5 @@
 """Network isolation of live targets, docker wrappers, and running adapters."""
 
-from __future__ import annotations
-
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -11,6 +9,7 @@ from typing import Any
 import pytest
 
 from itsuite import docker_ops
+from itsuite.enums import RunStatus
 from itsuite.isolation import (
     EDGE_NETWORK,
     GATEWAY_IMAGE,
@@ -23,11 +22,6 @@ from itsuite.isolation import (
 )
 from itsuite.models import Expose
 from itsuite.runner import (
-    ERROR,
-    NO_OUTPUT,
-    OK,
-    TIMEOUT,
-    TOOL_MISSING,
     AdapterError,
     ExecResult,
     clean_env,
@@ -236,25 +230,27 @@ def test_clean_env_drops_everything_else(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_execute_statuses(tmp_path: Path) -> None:
     env = clean_env((), {})
     ok = execute([sys.executable, "-c", "print('hi')"], tmp_path, env, 30, tmp_path / "a")
-    assert ok.status == OK and ok.exit_code == 0
+    assert ok.status == RunStatus.OK and ok.exit_code == 0
     assert (tmp_path / "a" / "stdout.log").read_text().strip() == "hi"
     bad = execute([sys.executable, "-c", "raise SystemExit(3)"], tmp_path, env, 30, tmp_path / "b")
-    assert (bad.status, bad.exit_code) == (ERROR, 3)
+    assert (bad.status, bad.exit_code) == (RunStatus.ERROR, 3)
     slow = execute(
         [sys.executable, "-c", "import time; time.sleep(5)"], tmp_path, env, 1, tmp_path / "c"
     )
-    assert slow.status == TIMEOUT
+    assert slow.status == RunStatus.TIMEOUT
     missing = execute(["/no/such/tool"], tmp_path, env, 5, tmp_path / "d")
-    assert missing.status == TOOL_MISSING
+    assert missing.status == RunStatus.TOOL_MISSING
 
 
 def test_final_status_requires_output(tmp_path: Path) -> None:
-    ok = ExecResult(OK, 0, 1.0)
-    assert final_status(ok, tmp_path / "missing.sarif") == NO_OUTPUT
+    ok = ExecResult(RunStatus.OK, 0, 1.0)
+    assert final_status(ok, tmp_path / "missing.sarif") == RunStatus.NO_OUTPUT
     (tmp_path / "r.sarif").write_text("{}")
-    assert final_status(ok, tmp_path / "r.sarif") == OK
-    assert final_status(ExecResult(ERROR, 2, 1.0), tmp_path / "r.sarif") == ERROR
-    assert final_status(ok, None) == OK
+    assert final_status(ok, tmp_path / "r.sarif") == RunStatus.OK
+    assert (
+        final_status(ExecResult(RunStatus.ERROR, 2, 1.0), tmp_path / "r.sarif") == RunStatus.ERROR
+    )
+    assert final_status(ok, None) == RunStatus.OK
 
 
 def test_timeout_stops_the_whole_process_group(tmp_path: Path) -> None:
@@ -269,7 +265,7 @@ def test_timeout_stops_the_whole_process_group(tmp_path: Path) -> None:
         tmp_path / "l",
         on_timeout=lambda: called.append("cleanup"),
     )
-    assert result.status == TIMEOUT and called == ["cleanup"]
+    assert result.status == RunStatus.TIMEOUT and called == ["cleanup"]
     import time
 
     time.sleep(3.5)

@@ -1,7 +1,5 @@
 """Normalize tool output into one finding type. SARIF 2.1.0 is the main format."""
 
-from __future__ import annotations
-
 import json
 import urllib.parse
 from collections.abc import Iterable, Mapping
@@ -10,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from itsuite.cwe import extract_cwes
-from itsuite.models import OutputFormat
+from itsuite.enums import OutputFormat
 
 
 class FindingsError(ValueError):
@@ -183,9 +181,11 @@ def sarif_incomplete(path: Path) -> bool:
         runs = data.get("runs") or [] if isinstance(data, Mapping) else []
         return any(
             inv.get("executionSuccessful") is False
-            for run in runs if isinstance(run, Mapping)
-            for inv in run.get("invocations") or () if isinstance(inv, Mapping)
-        )  # fmt: skip
+            for run in runs
+            if isinstance(run, Mapping)
+            for inv in run.get("invocations") or ()
+            if isinstance(inv, Mapping)
+        )
     except FindingsError:
         return False
 

@@ -1,7 +1,5 @@
 """The real catalog in this repo, manifest parsing errors, validation and the CLI."""
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 from typing import Any
@@ -10,8 +8,17 @@ import pytest
 
 from conftest import SUITE_ROOT, write
 from itsuite import cli
-from itsuite.catalog import load_catalog, parse_source, parse_target, parse_tool, parse_view
-from itsuite.models import CatalogError, Integration, Mode
+from itsuite.catalog import (
+    load_catalog,
+    parse_model,
+    parse_profile,
+    parse_source,
+    parse_target,
+    parse_tool,
+    parse_view,
+)
+from itsuite.enums import Integration, Mode
+from itsuite.models import CatalogError
 from itsuite.validate import validate
 
 COMMIT = "a" * 40
@@ -54,7 +61,7 @@ def test_every_pin_is_a_full_commit_or_digest() -> None:
     [
         ({"kind": "git", "url": "u", "commit": "main"}, "40-character"),
         ({"kind": "archive", "url": "u", "sha256": "abc"}, "64 hex"),
-        ({"kind": "svn", "url": "u"}, "git or archive"),
+        ({"kind": "svn", "url": "u"}, "source kind"),
         ({"kind": "git", "url": "u"}, "missing 'commit'"),
     ],
 )
@@ -103,19 +110,98 @@ def test_tool_errors() -> None:
     base = {
         "id": "t",
         "name": "T",
-        "role": "baseline",
         "version": "1",
         "source": "s",
         "license": "MIT",
         "modes": {"sast": {"command": "x", "output": "sarif"}},
     }
     assert parse_tool(base, "t").modes[Mode.SAST].output_file == "results.sarif"
-    with pytest.raises(CatalogError, match="role"):
-        parse_tool({**base, "role": "judge"}, "t")
     with pytest.raises(CatalogError, match="status"):
         parse_tool({**base, "status": "beta"}, "t")
     with pytest.raises(CatalogError, match="bad value"):
         parse_tool({**base, "modes": {"sast": {"command": "x", "output": "xml"}}}, "t")
+
+
+TOOL = {
+    "id": "t",
+    "name": "T",
+    "version": "1",
+    "source": "s",
+    "license": "MIT",
+    "modes": {"sast": {"command": "x", "output": "sarif"}},
+}
+PROFILE = {"id": "p", "wall_seconds": 60, "entries": [{"target": "demo", "mode": "sast"}]}
+MODEL = {
+    "id": "m",
+    "name": "M",
+    "license": "MIT",
+    "repo": "org/m",
+    "revision": COMMIT,
+    "served_name": "m",
+    "server_package": "vllm==1.0",
+}
+EVALUATION = {"mode": "sast", "key": "castle", "integration": "native"}
+
+
+@pytest.mark.parametrize(
+    ("parse", "data", "typo"),
+    [
+        (parse_target, _target(homepge="x"), "homepge"),
+        (parse_target, _target(source={**_target()["source"], "branch": "main"}), "branch"),
+        (
+            parse_target,
+            _target(evaluations=[{**EVALUATION, "line_tolernace": 2}]),
+            "line_tolernace",
+        ),
+        (
+            parse_target,
+            _target(evaluations=[{**EVALUATION, "variants": [{"name": "a", "postive": True}]}]),
+            "postive",
+        ),
+        (parse_target, _target(view={"exclud": ["x"]}), "exclud"),
+        (parse_target, _target(runtime={"compose": "c.yml", "exposes": []}), "exposes"),
+        (
+            parse_target,
+            _target(
+                runtime={"compose": "c.yml", "expose": [{"service": "a", "port": 1, "host": "x"}]}
+            ),
+            "host",
+        ),
+        (
+            parse_target,
+            _target(prepare={"image": "i@sha256:0", "command": "c", "outputs": ["o"], "net": True}),
+            "net",
+        ),
+        (parse_tool, {**TOOL, "verfied": True}, "verfied"),
+        (
+            parse_tool,
+            {**TOOL, "modes": {"sast": {"command": "x", "output": "sarif", "file": "r"}}},
+            "file",
+        ),
+        (
+            parse_tool,
+            {**TOOL, "install": {"kind": "pip", "packages": ["a==1"], "bins": ["a"]}},
+            "bins",
+        ),
+        (parse_profile, {**PROFILE, "repeats": 3}, "repeats"),
+        (
+            parse_profile,
+            {**PROFILE, "entries": [{"target": "demo", "mode": "sast", "sampel": 2}]},
+            "sampel",
+        ),
+        (parse_model, {**MODEL, "prot": 1}, "prot"),
+    ],
+)
+def test_unknown_keys_are_refused(parse: Any, data: dict[str, Any], typo: str) -> None:
+    with pytest.raises(CatalogError, match=f"unknown key {typo}"):
+        parse(data, "x")
+
+
+def test_notes_for_people_are_allowed() -> None:
+    parse_target(_target(notes="n", evaluations=[{**EVALUATION, "notes": "n"}]), "x")
+    parse_tool({**TOOL, "notes": "n"}, "x")
+    parse_profile({**PROFILE, "description": "d"}, "x")
+    parse_model({**MODEL, "notes": "n"}, "x")
 
 
 def _mini_suite(root: Path, evaluation: dict[str, Any], profile_variant: str = "default") -> None:
@@ -129,7 +215,6 @@ def _mini_suite(root: Path, evaluation: dict[str, Any], profile_variant: str = "
             {
                 "id": "fake",
                 "name": "F",
-                "role": "baseline",
                 "version": "1",
                 "source": "s",
                 "license": "MIT",
@@ -159,6 +244,18 @@ def test_validate_catches_overclaims(tmp_path: Path) -> None:
     assert any("declares no modes" in p for p in problems)
 
 
+def test_validate_refuses_params_the_key_does_not_read(tmp_path: Path) -> None:
+    evaluation = {**EVALUATION, "key": "owasp-benchmark", "params": {"expected_result": "x.csv"}}
+    _mini_suite(tmp_path, evaluation)
+    problems = validate(load_catalog(tmp_path), tmp_path)
+    assert any("unknown param expected_result" in p for p in problems)
+
+
+def test_requires_paths_is_an_evaluation_field() -> None:
+    target = parse_target(_target(evaluations=[{**EVALUATION, "requires_paths": ["data"]}]), "x")
+    assert target.evaluations[0].requires_paths == ("data",)
+
+
 def test_validate_live_needs_runtime(tmp_path: Path) -> None:
     _mini_suite(tmp_path, {"mode": "dast", "key": "dvwa-modules", "integration": "native"})
     problems = validate(load_catalog(tmp_path), tmp_path)
@@ -171,8 +268,11 @@ def test_validate_build_pin_files_must_exist(tmp_path: Path) -> None:
 
     evaluation = {"mode": "dast", "key": "dvwa-modules", "integration": "native"}
     _mini_suite(tmp_path, evaluation)
-    runtime = {"compose": "compose.yml", "base_images": "suite:targets/demo/bases.yaml",
-               "pip_constraints": "suite:targets/demo/pins.txt"}  # fmt: skip
+    runtime = {
+        "compose": "compose.yml",
+        "base_images": "suite:targets/demo/bases.yaml",
+        "pip_constraints": "suite:targets/demo/pins.txt",
+    }
     demo = _target(evaluations=[evaluation], runtime=runtime)
     write(tmp_path, "catalog/targets/demo.yaml", yaml.safe_dump(demo))
     problems = validate(load_catalog(tmp_path), tmp_path)

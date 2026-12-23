@@ -1,0 +1,147 @@
+"""What a run leaves behind: run.json says what ran, score.json how it scored.
+
+The harness reads run.json back (to score and adjudicate), so it is a typed record whose
+enums are parsed on load. score.json is a document for people and reports; its shape
+depends on the kind of answer key, so it is typed as a TypedDict and stays plain JSON.
+"""
+
+import json
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, TypedDict
+
+from itsuite.enums import Contamination, CweMode, Level, Mode, OutputFormat, RunStatus
+from itsuite.metrics import Rates
+
+RUN_FILE = "run.json"
+SCORE_FILE = "score.json"
+
+
+@dataclass(frozen=True)
+class RunRecord:
+    run_id: str
+    tool: str
+    tool_version: str
+    target: str
+    level: Level
+    contamination: Contamination
+    mode: Mode
+    variant: str
+    task: str
+    status: RunStatus
+    exit_code: int | None
+    duration_s: float | None
+    sealed: bool
+    key_name: str
+    key_digest: str
+    source_commit: str
+    output_format: OutputFormat
+    output_file: str
+    cwe_mode: CweMode
+    line_tolerance: int
+    roots: tuple[str, ...]  # the folders the tool saw the source in
+    path_map: str  # harness-only file mapping view paths back to source paths
+    observations: Mapping[str, Any]  # what the harness saw on a live target
+    wall_seconds: int
+    budget_usd: float
+    budget_tokens: int
+    tool_version_reported: str
+    finished_at: str
+
+    def write(self, run_dir: Path) -> None:
+        (run_dir / RUN_FILE).write_text(json.dumps(asdict(self), indent=1), encoding="utf-8")
+
+
+def load_run(run_dir: Path) -> RunRecord:
+    data = json.loads((run_dir / RUN_FILE).read_text(encoding="utf-8"))
+    fields: dict[str, Any] = {
+        **data,
+        "level": Level(data["level"]),
+        "contamination": Contamination(data["contamination"]),
+        "mode": Mode(data["mode"]),
+        "status": RunStatus(data["status"]),
+        "output_format": OutputFormat(data["output_format"]),
+        "cwe_mode": CweMode(data["cwe_mode"]),
+        "roots": tuple(data["roots"]),
+    }
+    return RunRecord(**fields)
+
+
+class Adjudicated(TypedDict):
+    """Findings outside the answer key that a person decided on, and those still open."""
+
+    real: int
+    not_real: int
+    pending: int
+
+
+class Cost(TypedDict, total=False):
+    """What the tool says it spent (out/cost.json)."""
+
+    usd: float
+    input_tokens: int
+    output_tokens: int
+    total_tokens: int
+    error: str
+
+
+class Score(TypedDict, total=False):
+    # what ran, copied from run.json
+    run_id: str
+    tool: str
+    tool_version: str
+    tool_version_reported: str
+    target: str
+    mode: str
+    variant: str
+    task: str
+    status: str
+    sealed: bool
+    contamination: str
+    level: str
+    duration_s: float | None
+    key_name: str
+    key_digest: str
+    # whether it was scored, and if not, why
+    scored: bool
+    reason: str
+    # the score
+    cases: int
+    positives: int
+    negatives: int
+    overall: Rates
+    recall_ci95: list[float] | None
+    precision_ci95: list[float] | None
+    per_category: dict[str, Rates]
+    youden_mean_of_categories: float | None
+    findings: int
+    unmatched_findings: int
+    unresolved_paths: int
+    cwe_mode: str
+    line_tolerance: int
+    adjudicated: Adjudicated
+    tool_reported_incomplete: bool
+    already_solved_before_run: int
+    cost: Cost | None
+
+
+def score_head(run: RunRecord) -> Score:
+    """The run.json fields every score.json repeats, so a report needs only score.json."""
+    return {
+        "run_id": run.run_id,
+        "tool": run.tool,
+        "tool_version": run.tool_version,
+        "tool_version_reported": run.tool_version_reported,
+        "target": run.target,
+        "mode": run.mode,
+        "variant": run.variant,
+        "task": run.task,
+        "status": run.status,
+        "sealed": run.sealed,
+        "contamination": run.contamination,
+        "level": run.level,
+        "duration_s": run.duration_s,
+        "key_name": run.key_name,
+        "key_digest": run.key_digest,
+    }

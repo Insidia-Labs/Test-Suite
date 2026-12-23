@@ -1,7 +1,5 @@
 """Shared test helpers. Fixtures mimic upstream file formats checked at the pinned commits."""
 
-from __future__ import annotations
-
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -15,8 +13,41 @@ from itsuite.models import Variant
 SUITE_ROOT = Path(__file__).resolve().parents[1]
 
 
-def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line("markers", "docker: needs a Docker daemon and network (opt-in)")
+RUN_DEFAULTS: dict[str, Any] = {
+    "run_id": "run1",
+    "tool": "fake",
+    "tool_version": "1",
+    "target": "t",
+    "level": "L2",
+    "contamination": "high",
+    "mode": "sast",
+    "variant": "default",
+    "task": "",
+    "status": "ok",
+    "exit_code": 0,
+    "duration_s": 1.0,
+    "sealed": False,
+    "key_name": "",
+    "key_digest": "",
+    "source_commit": "c" * 40,
+    "output_format": "sarif",
+    "output_file": "results.sarif",
+    "cwe_mode": "family",
+    "line_tolerance": 0,
+    "roots": ["/view"],
+    "path_map": "",
+    "observations": {},
+    "wall_seconds": 60,
+    "budget_usd": 0.0,
+    "budget_tokens": 0,
+    "tool_version_reported": "",
+    "finished_at": "2026-12-21T00:00:00+00:00",
+}
+
+
+def run_json(**fields: Any) -> str:
+    """A complete run.json, as the harness writes it, with the given fields changed."""
+    return json.dumps({**RUN_DEFAULTS, **fields})
 
 
 def write(root: Path, rel: str, text: str) -> Path:
@@ -29,9 +60,17 @@ def write(root: Path, rel: str, text: str) -> Path:
 @pytest.fixture
 def ctx_for(tmp_path: Path) -> Callable[..., KeyContext]:
     def make(
-        variant: str = "default", positive: bool | None = None, task: str = "", **params: Any
+        variant: str = "default",
+        positive: bool | None = None,
+        task: str = "",
+        flag: str = "",
+        rotation: dict[str, str] | None = None,
+        **params: Any,
     ) -> KeyContext:
-        return KeyContext("t", tmp_path, Variant(variant, positive), "c" * 40, params, task)
+        variant_spec = Variant(variant, positive)
+        return KeyContext(
+            "t", tmp_path, variant_spec, "c" * 40, params, task, flag=flag, rotation=rotation or {}
+        )
 
     return make
 

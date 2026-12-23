@@ -15,13 +15,12 @@ item can only be a clean control when upstream's own switch turns it off
         evidence: models/user_model.py `if vuln:  # SQLi Injection`
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Location
 
 
@@ -56,7 +55,7 @@ def build(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="documented-list",
-        match="token",
+        match=MatchKind.TOKEN,
         source_commit=ctx.commit,
         cases=cases,
         task=ctx.task,
@@ -64,4 +63,4 @@ def build(ctx: KeyContext) -> AnswerKey:
     )
 
 
-PLUGIN = KeyPlugin("documented-list", "token", build)
+PLUGIN = KeyPlugin("documented-list", MatchKind.TOKEN, build, params=("items",))

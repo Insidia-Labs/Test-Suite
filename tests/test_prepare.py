@@ -1,7 +1,5 @@
 """A target's setup step: runs on a copy, must leave checkout files unchanged."""
 
-from __future__ import annotations
-
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -12,7 +10,8 @@ import pytest
 from conftest import write
 from itsuite import prepare
 from itsuite.catalog import parse_prepare
-from itsuite.models import CatalogError, Contamination, Level, Prepare, Source, TargetSpec
+from itsuite.enums import Contamination, Level
+from itsuite.models import CatalogError, Prepare, Source, TargetSpec
 
 IMAGE = "python:3.11@sha256:" + "0" * 64
 
@@ -27,7 +26,6 @@ def _target(spec: Prepare | None) -> TargetSpec:
         "MIT",
         "",
         Contamination.LOW,
-        "x",
         (),
         prepare=spec,
     )

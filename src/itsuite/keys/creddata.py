@@ -5,10 +5,9 @@ credential) or ``F`` (looks like one but isn't). Other values are skipped. The
 files themselves come from CredData's own ``download_data.py`` (see the manifest).
 """
 
-from __future__ import annotations
-
 import csv
 
+from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Location
 
 _LABELS = {"T": True, "F": False}
@@ -45,7 +44,7 @@ def build(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="creddata",
-        match="location",
+        match=MatchKind.LOCATION,
         source_commit=ctx.commit,
         cases=tuple(cases),
         task=ctx.task,
@@ -53,4 +52,4 @@ def build(ctx: KeyContext) -> AnswerKey:
     )
 
 
-PLUGIN = KeyPlugin("creddata", "location", build)
+PLUGIN = KeyPlugin("creddata", MatchKind.LOCATION, build)

@@ -7,10 +7,10 @@ checked against cwec_v5.0.xml on 2026-11-19, and ``scripts/check_cwe_families.py
 re-checks them against any CWE release. Frozen with the suite; see METHODOLOGY.md 1.2.
 """
 
-from __future__ import annotations
-
 import re
 from collections.abc import Iterable
+
+from itsuite.enums import CweMode
 
 _CWE_RE = re.compile(r"(?i)\bcwe[-_ /:]?0*(\d{1,4})\b")
 
@@ -41,14 +41,6 @@ CWE_CHILD_OF: dict[int, tuple[int, ...]] = {
     328: (326, 327),  # weak hash < inadequate strength, broken or risky algorithm
 }
 
-CWE_MODES = ("strict", "family", "any")
-
-
-def parse_cwe(text: str) -> int | None:
-    """Return the first CWE number in text, e.g. 'CWE-079' -> 79, 'external/cwe/cwe-89' -> 89."""
-    match = _CWE_RE.search(text)
-    return int(match.group(1)) if match else None
-
 
 def extract_cwes(values: Iterable[str]) -> tuple[int, ...]:
     """All CWE numbers in values, deduplicated, in first-seen order."""
@@ -77,18 +69,16 @@ def related(first: int, second: int) -> bool:
     return first == second or first in ancestors(second) or second in ancestors(first)
 
 
-def compatible(case_cwes: Iterable[int], finding_cwes: Iterable[int], mode: str) -> bool:
+def compatible(case_cwes: Iterable[int], finding_cwes: Iterable[int], mode: CweMode) -> bool:
     """Whether a finding's CWEs satisfy a case's CWEs under the given mode.
 
     A case with no CWEs accepts any finding. A finding with no CWE only matches in
     "any" mode, so a tool can't collect hits by leaving CWEs out.
     """
-    if mode not in CWE_MODES:
-        raise ValueError(f"unknown cwe mode {mode!r}; use one of {CWE_MODES}")
     wanted = tuple(case_cwes)
     reported = tuple(finding_cwes)
-    if mode == "any" or not wanted:
+    if mode == CweMode.ANY or not wanted:
         return True
-    if mode == "strict":
+    if mode == CweMode.STRICT:
         return any(cwe in wanted for cwe in reported)
     return any(related(a, b) for a in wanted for b in reported)

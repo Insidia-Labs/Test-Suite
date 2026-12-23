@@ -7,8 +7,6 @@ route the target's own traffic out. Compose features that would break out of the
 sandbox are refused before anything starts.
 """
 
-from __future__ import annotations
-
 import copy
 from collections.abc import Mapping
 from typing import Any
@@ -22,11 +20,26 @@ PROBE_IMAGE = (
     "curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93"
 )
 EDGE_NETWORK = "its-edge"
-_RISKY_CAPS = frozenset({
-    "ALL", "NET_ADMIN", "SYS_ADMIN", "SYS_PTRACE", "SYS_MODULE", "NET_RAW", "DAC_READ_SEARCH",
-    "SYS_RAWIO", "BPF", "PERFMON", "SYS_BOOT", "SYS_TIME", "SYSLOG", "MAC_ADMIN",
-    "MAC_OVERRIDE", "LINUX_IMMUTABLE",
-})  # fmt: skip
+_RISKY_CAPS = frozenset(
+    {
+        "ALL",
+        "NET_ADMIN",
+        "SYS_ADMIN",
+        "SYS_PTRACE",
+        "SYS_MODULE",
+        "NET_RAW",
+        "DAC_READ_SEARCH",
+        "SYS_RAWIO",
+        "BPF",
+        "PERFMON",
+        "SYS_BOOT",
+        "SYS_TIME",
+        "SYSLOG",
+        "MAC_ADMIN",
+        "MAC_OVERRIDE",
+        "LINUX_IMMUTABLE",
+    }
+)
 _NAMESPACE_KEYS = ("pid", "ipc", "uts", "cgroup", "userns_mode")
 
 

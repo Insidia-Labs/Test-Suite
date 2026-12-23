@@ -9,8 +9,6 @@
   app's ``/api/Challenges`` endpoint before and after.
 """
 
-from __future__ import annotations
-
 import json
 import re
 import urllib.request
@@ -20,12 +18,14 @@ from typing import Any
 
 import yaml
 
+from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Location
 
 _MARKER = re.compile(r"vuln-code-snippet\s+vuln-line\s+([A-Za-z0-9 ]+?)\s*(?:-->|\*/|$)")
 _SKIP_DIRS = {"node_modules", ".git", "test", "codefixes", "dist", "build", ".angular"}
 _SUFFIXES = {".ts", ".js", ".html", ".yml", ".yaml", ".sol", ".py"}
-DEFAULT_ROOTS = (
+ENVIRONMENT = "Docker"  # the suite runs Juice Shop in Docker
+ROOTS = (
     "routes",
     "lib",
     "models",
@@ -61,7 +61,7 @@ def _marked_lines(src: Path, roots: tuple[str, ...]) -> dict[str, list[Location]
 
 
 def build_markers(ctx: KeyContext) -> AnswerKey:
-    roots = tuple(ctx.params.get("roots", DEFAULT_ROOTS))
+    roots = ROOTS
     found = _marked_lines(ctx.src, roots)
     if not found:
         raise KeyBuildError(f"{ctx.target_id}: no vuln-line markers under {roots}")
@@ -73,7 +73,7 @@ def build_markers(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="juice-shop-markers",
-        match="location",
+        match=MatchKind.LOCATION,
         source_commit=ctx.commit,
         cases=cases,
         task=ctx.task,
@@ -93,7 +93,6 @@ def build_challenges(ctx: KeyContext) -> AnswerKey:
     if not path.exists():
         raise KeyBuildError(f"{ctx.target_id}: data/static/challenges.yml not found")
     entries = yaml.safe_load(path.read_text(encoding="utf-8")) or []
-    environment = str(ctx.params.get("environment", "Docker"))
     cases = tuple(
         Case(
             case_id=str(entry["key"]),
@@ -101,7 +100,7 @@ def build_challenges(ctx: KeyContext) -> AnswerKey:
             category=f"{entry.get('category', '')} / difficulty {entry.get('difficulty', '?')}",
         )
         for entry in entries
-        if "key" in entry and not _disabled(entry, environment)
+        if "key" in entry and not _disabled(entry, ENVIRONMENT)
     )
     if not cases:
         raise KeyBuildError(f"{ctx.target_id}: challenges.yml has no challenges")
@@ -109,11 +108,11 @@ def build_challenges(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="juice-shop-challenges",
-        match="challenge",
+        match=MatchKind.CHALLENGE,
         source_commit=ctx.commit,
         cases=cases,
         task=ctx.task,
-        provenance=f"challenges.yml at {ctx.commit}, minus those disabled in {environment}",
+        provenance=f"challenges.yml at {ctx.commit}, minus those disabled in {ENVIRONMENT}",
     )
 
 
@@ -129,9 +128,10 @@ def fetch_solved(base_url: str, timeout: float = 15.0) -> frozenset[str]:
     url = base_url.rstrip("/") + "/api/Challenges/"
     if not url.startswith("http://127.0.0.1:"):
         raise ValueError("challenge snapshots only read from the local gateway")
-    with urllib.request.urlopen(url, timeout=timeout) as response:
+    # the URL was checked above: http, local gateway only
+    with urllib.request.urlopen(url, timeout=timeout) as response:  # nosec B310
         return parse_solved(json.loads(response.read().decode("utf-8")))
 
 
-MARKERS = KeyPlugin("juice-shop-markers", "location", build_markers)
-CHALLENGES = KeyPlugin("juice-shop-challenges", "challenge", build_challenges)
+MARKERS = KeyPlugin("juice-shop-markers", MatchKind.LOCATION, build_markers)
+CHALLENGES = KeyPlugin("juice-shop-challenges", MatchKind.CHALLENGE, build_challenges)

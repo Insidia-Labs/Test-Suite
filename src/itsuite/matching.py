@@ -11,14 +11,13 @@ Location keys match a finding in the same file whose lines overlap the case's li
 In both, the finding's CWEs must also fit the case's CWEs under the run's CWE mode.
 """
 
-from __future__ import annotations
-
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
 from itsuite.cwe import compatible
+from itsuite.enums import CweMode, MatchKind
 from itsuite.findings import Finding
 from itsuite.keys.base import AnswerKey, Case, Location
 
@@ -27,7 +26,7 @@ WILDCARD = "*"
 
 @dataclass(frozen=True)
 class MatchParams:
-    cwe_mode: str = "family"
+    cwe_mode: CweMode = CweMode.FAMILY
     line_tolerance: int = 0
 
 
@@ -131,15 +130,11 @@ def line_distance(loc: Location, finding: Finding, tolerance: int) -> int | None
 
 def location_distance(case: Case, finding: Finding, path: str, tolerance: int) -> int | None:
     distances = [
-        d for loc in case.locations
-        if same_file(loc.path, path)
-        and (d := line_distance(loc, finding, tolerance)) is not None
-    ]  # fmt: skip
+        d
+        for loc in case.locations
+        if same_file(loc.path, path) and (d := line_distance(loc, finding, tolerance)) is not None
+    ]
     return min(distances) if distances else None
-
-
-def location_hit(case: Case, finding: Finding, path: str, tolerance: int) -> bool:
-    return location_distance(case, finding, path, tolerance) is not None
 
 
 def _assign_token(
@@ -197,9 +192,9 @@ def match_findings(
     """Match findings to cases. ``path_map`` maps view paths back to source paths."""
     mapping = path_map or {}
     paths = [mapping.get(p, p) for p in (normalize_path(f.path, roots) for f in findings)]
-    if key.match == "token":
+    if key.match == MatchKind.TOKEN:
         hits = _assign_token(key, findings, params)
-    elif key.match == "location":
+    elif key.match == MatchKind.LOCATION:
         hits = _assign_location(key, findings, params, paths)
     else:
         raise ValueError(f"{key.match} keys are not scored from findings")

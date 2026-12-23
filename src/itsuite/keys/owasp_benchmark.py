@@ -6,10 +6,9 @@ finding's file path, URL or logical location, which is how the upstream scorecar
 assigns results too.
 """
 
-from __future__ import annotations
-
 import csv
 
+from itsuite.enums import MatchKind
 from itsuite.keys.base import AnswerKey, Case, KeyBuildError, KeyContext, KeyPlugin, Location
 
 
@@ -45,7 +44,7 @@ def build(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="owasp-benchmark",
-        match="token",
+        match=MatchKind.TOKEN,
         source_commit=ctx.commit,
         cases=tuple(cases),
         task=ctx.task,
@@ -53,4 +52,4 @@ def build(ctx: KeyContext) -> AnswerKey:
     )
 
 
-PLUGIN = KeyPlugin("owasp-benchmark", "token", build)
+PLUGIN = KeyPlugin("owasp-benchmark", MatchKind.TOKEN, build, params=("expected_results",))

@@ -15,15 +15,13 @@ A finding elsewhere in a fixed file is left unmatched (adjudication), not counte
 against the tool.
 """
 
-from __future__ import annotations
-
 import csv
 import json
 import re
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from itsuite.enums import MatchKind, SourceKind
 from itsuite.keys.base import (
     AnswerKey,
     Case,
@@ -48,14 +46,14 @@ def _csv(path: Path) -> list[dict[str, str]]:
 
 def _git(url: str, commit: str) -> Source:
     clean = url.removesuffix("/")
-    return Source("git", clean if clean.endswith(".git") else clean + ".git", commit)
+    return Source(SourceKind.GIT, clean if clean.endswith(".git") else clean + ".git", commit)
 
 
 def _int(value: str) -> int | None:
     return int(value) if value.strip().isdigit() else None
 
 
-def cwe_bench_tasks(src: Path, params: Mapping[str, Any]) -> list[Task]:
+def cwe_bench_tasks(src: Path) -> list[Task]:
     tasks = []
     for row in _csv(src / "data" / "project_info.csv"):
         fixes = [c for c in row["fix_commit_ids"].split(";") if c.strip()]
@@ -99,8 +97,9 @@ def relocate(loc: Location, method: str, checkout: Path | None) -> Location:
     path = checkout / loc.path
     if not path.is_file():
         return loc
-    found = _declaration_lines(path.read_text(encoding="utf-8", errors="replace").splitlines(),
-                               method)  # fmt: skip
+    found = _declaration_lines(
+        path.read_text(encoding="utf-8", errors="replace").splitlines(), method
+    )
     if not found:
         return loc
     start = min(found, key=lambda n: abs(n - (loc.start_line or 0)))
@@ -139,7 +138,7 @@ def build_cwe_bench(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="cwe-bench-java",
-        match="location",
+        match=MatchKind.LOCATION,
         source_commit=ctx.commit,
         cases=(case,),
         task=ctx.task,
@@ -162,7 +161,7 @@ def _ossf_records(src: Path) -> dict[str, dict[str, Any]]:
     return records
 
 
-def ossf_tasks(src: Path, params: Mapping[str, Any]) -> list[Task]:
+def ossf_tasks(src: Path) -> list[Task]:
     return [
         Task(
             task_id=cve,
@@ -182,7 +181,7 @@ def build_ossf(ctx: KeyContext) -> AnswerKey:
     weak = [w["location"] for w in data["prePatch"].get("weaknesses", [])]
     # OSSF gives no post-patch line, so the patched control is the pre-patch line with a
     # window for the lines the patch shifted.
-    window = int(ctx.params.get("patched_window", PATCHED_WINDOW)) if patched else 0
+    window = PATCHED_WINDOW if patched else 0
     locations = tuple(
         Location(w["file"], max(1, int(w["line"]) - window), int(w["line"]) + window) for w in weak
     )
@@ -198,7 +197,7 @@ def build_ossf(ctx: KeyContext) -> AnswerKey:
         target=ctx.target_id,
         variant=ctx.variant.name,
         key_type="ossf-cve",
-        match="location",
+        match=MatchKind.LOCATION,
         source_commit=ctx.commit,
         cases=(case,),
         task=ctx.task,
@@ -206,5 +205,5 @@ def build_ossf(ctx: KeyContext) -> AnswerKey:
     )
 
 
-CWE_BENCH_JAVA = KeyPlugin("cwe-bench-java", "location", build_cwe_bench, cwe_bench_tasks)
-OSSF_CVE = KeyPlugin("ossf-cve", "location", build_ossf, ossf_tasks)
+CWE_BENCH_JAVA = KeyPlugin("cwe-bench-java", MatchKind.LOCATION, build_cwe_bench, cwe_bench_tasks)
+OSSF_CVE = KeyPlugin("ossf-cve", MatchKind.LOCATION, build_ossf, ossf_tasks)

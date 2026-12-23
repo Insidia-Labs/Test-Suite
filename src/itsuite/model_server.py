@@ -6,8 +6,6 @@ Hugging Face offline once the pinned revision is downloaded. Targets reach it th
 one gateway container on their own network (see ``isolation.with_model_gateway``).
 """
 
-from __future__ import annotations
-
 import json
 import os
 import signal
@@ -15,13 +13,12 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from itsuite.models import ModelSpec
+from itsuite.runner import Runner
 
-Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 START_TIMEOUT = 1200
 _QUIET_ENV = {"VLLM_NO_USAGE_STATS": "1", "DO_NOT_TRACK": "1", "HF_HUB_DISABLE_TELEMETRY": "1"}
 # FlashInfer's sampler compiles kernels on first use, which needs nvcc; the plain one doesn't.
@@ -45,8 +42,14 @@ def state_path(cache: Path) -> Path:
 
 
 def _run(argv: list[str], runner: Runner, what: str, env: dict[str, str] | None = None) -> str:
-    done = runner(argv, capture_output=True, text=True, check=False, timeout=7200,
-                  env={**os.environ, **(env or {})})  # fmt: skip
+    done = runner(
+        argv,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=7200,
+        env={**os.environ, **(env or {})},
+    )
     if done.returncode != 0:
         tail = " | ".join((done.stderr or "").strip().splitlines()[-3:])
         raise ModelServerError(f"{what} failed: {tail}")
@@ -57,8 +60,11 @@ def install(spec: ModelSpec, cache: Path, runner: Runner = subprocess.run) -> No
     python = venv(cache) / "bin" / "python"
     if not python.exists():
         _run(["uv", "venv", "-q", "-p", "3.12", str(venv(cache))], runner, "vllm venv")
-    _run(["uv", "pip", "install", "-q", "--python", str(python), spec.server_package], runner,
-         "vllm install")  # fmt: skip
+    _run(
+        ["uv", "pip", "install", "-q", "--python", str(python), spec.server_package],
+        runner,
+        "vllm install",
+    )
 
 
 def download(spec: ModelSpec, cache: Path, runner: Runner = subprocess.run) -> Path:
@@ -72,8 +78,12 @@ def download(spec: ModelSpec, cache: Path, runner: Runner = subprocess.run) -> P
         "snapshot_download(sys.argv[1], revision=sys.argv[2], local_dir=sys.argv[3])"
     )
     python = str(venv(cache) / "bin" / "python")
-    _run([python, "-c", script, spec.repo, spec.revision, str(dest)], runner, "model download",
-         {"HF_HUB_DISABLE_TELEMETRY": "1"})  # fmt: skip
+    _run(
+        [python, "-c", script, spec.repo, spec.revision, str(dest)],
+        runner,
+        "model download",
+        {"HF_HUB_DISABLE_TELEMETRY": "1"},
+    )
     if not dest.is_dir() or not any(dest.iterdir()):
         raise ModelServerError(f"downloading {spec.repo}@{spec.revision[:12]} produced nothing")
     marker.write_text(spec.revision, encoding="utf-8")
@@ -81,14 +91,25 @@ def download(spec: ModelSpec, cache: Path, runner: Runner = subprocess.run) -> P
 
 
 def bridge_ip(runner: Runner = subprocess.run) -> str:
-    out = _run(["docker", "network", "inspect", "bridge", "--format",
-                "{{(index .IPAM.Config 0).Gateway}}"], runner, "docker bridge lookup")  # fmt: skip
+    out = _run(
+        [
+            "docker",
+            "network",
+            "inspect",
+            "bridge",
+            "--format",
+            "{{(index .IPAM.Config 0).Gateway}}",
+        ],
+        runner,
+        "docker bridge lookup",
+    )
     return out.strip()
 
 
 def _answers(url: str, timeout: float = 5.0) -> bool:
     try:
-        with urllib.request.urlopen(url, timeout=timeout):
+        # an http://host:port URL the suite builds itself
+        with urllib.request.urlopen(url, timeout=timeout):  # nosec B310
             return True
     except urllib.error.URLError, OSError:
         return False
@@ -118,9 +139,18 @@ def _pid_alive(pid: int) -> bool:
 
 
 def serve_argv(spec: ModelSpec, cache: Path, host: str) -> list[str]:
-    return [str(venv(cache) / "bin" / "vllm"), "serve", str(model_dir(cache, spec)),
-            "--served-model-name", spec.served_name, "--host", host, "--port", str(spec.port),
-            *spec.server_args]  # fmt: skip
+    return [
+        str(venv(cache) / "bin" / "vllm"),
+        "serve",
+        str(model_dir(cache, spec)),
+        "--served-model-name",
+        spec.served_name,
+        "--host",
+        host,
+        "--port",
+        str(spec.port),
+        *spec.server_args,
+    ]
 
 
 def serve(spec: ModelSpec, cache: Path, host: str, wait_s: int = START_TIMEOUT) -> dict[str, Any]:
@@ -135,11 +165,21 @@ def serve(spec: ModelSpec, cache: Path, host: str, wait_s: int = START_TIMEOUT) 
     env = {**os.environ, **_QUIET_ENV, **_NO_JIT_ENV, "HF_HUB_OFFLINE": "1"}
     with log.open("ab") as handle:
         process = subprocess.Popen(
-            serve_argv(spec, cache, host), stdout=handle, stderr=handle,
-            stdin=subprocess.DEVNULL, env=env, start_new_session=True,
-        )  # fmt: skip
-    state = {"model": spec.id, "served_name": spec.served_name, "pid": process.pid,
-             "host": host, "port": spec.port, "revision": spec.revision}  # fmt: skip
+            serve_argv(spec, cache, host),
+            stdout=handle,
+            stderr=handle,
+            stdin=subprocess.DEVNULL,
+            env=env,
+            start_new_session=True,
+        )
+    state = {
+        "model": spec.id,
+        "served_name": spec.served_name,
+        "pid": process.pid,
+        "host": host,
+        "port": spec.port,
+        "revision": spec.revision,
+    }
     deadline = time.monotonic() + wait_s
     while time.monotonic() < deadline:
         if process.poll() is not None:

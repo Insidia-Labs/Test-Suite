@@ -1,21 +1,19 @@
 """Thin wrappers around the docker CLI. The runner is injectable so tests need no daemon."""
 
-from __future__ import annotations
-
 import socket
 import subprocess
 import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from itsuite.isolation import PROBE_IMAGE
+from itsuite.runner import Runner
 
-Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 UP_TIMEOUT = 1800
 PROBE_URLS = ("https://1.1.1.1", "https://example.com")
 
@@ -76,8 +74,20 @@ _PROBE_FAILED = frozenset({125, 126, 127})
 def egress_open(network: str, runner: Runner = subprocess.run) -> bool:
     """True if a container on the network can reach the internet."""
     for url in PROBE_URLS:
-        argv = ["docker", "run", "--rm", "--network", network, PROBE_IMAGE,
-                "-s", "-o", "/dev/null", "-m", "5", url]  # fmt: skip
+        argv = [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            network,
+            PROBE_IMAGE,
+            "-s",
+            "-o",
+            "/dev/null",
+            "-m",
+            "5",
+            url,
+        ]
         code = _run(argv, runner, 120).returncode
         if code in _PROBE_FAILED:
             raise DockerError(f"egress probe could not run on {network} (docker exit {code})")
@@ -90,8 +100,20 @@ def model_reachable(network: str, host: str, port: int, runner: Runner = subproc
     """True if a container on the network can reach the model server on the host. A host
     firewall that drops incoming traffic (ufw's default) blocks this even though the
     host itself can reach the server."""
-    argv = ["docker", "run", "--rm", "--network", network, PROBE_IMAGE,
-            "-s", "-o", "/dev/null", "-m", "10", f"http://{host}:{port}/v1/models"]  # fmt: skip
+    argv = [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        network,
+        PROBE_IMAGE,
+        "-s",
+        "-o",
+        "/dev/null",
+        "-m",
+        "10",
+        f"http://{host}:{port}/v1/models",
+    ]
     code = _run(argv, runner, 120).returncode
     if code in _PROBE_FAILED:
         raise DockerError(f"model probe could not run on {network} (docker exit {code})")

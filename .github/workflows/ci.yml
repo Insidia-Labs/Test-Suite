@@ -1,7 +1,7 @@
-# Checks on every push and pull request. Started by hand (Run workflow), it also
-# checks whether every pin still resolves upstream and the CWE families still match
-# MITRE's latest release. Actions are pinned by commit (tags can move), and the token
-# can only read.
+# Checks on every push and pull request. Started by hand (Run workflow), it also checks
+# whether every pin still resolves upstream and the CWE families still match MITRE's
+# latest release, and does real runs against real targets with Docker. Actions are
+# pinned by commit (tags can move), and the token can only read.
 name: ci
 
 on:
@@ -31,17 +31,29 @@ jobs:
       - name: Install
         run: uv sync --locked --extra dev
       - name: Lint
-        run: uv run ruff check src tests scripts
+        run: uv run ruff check src tests scripts adapters
       - name: Format
-        run: uv run ruff format --check src tests scripts
+        run: uv run ruff format --check src tests scripts adapters
+      - name: Shell scripts
+        run: uv run shellcheck -x -P SCRIPTDIR adapters/common.sh adapters/*/*.sh targets/*/*.sh
       - name: Types
-        run: uv run mypy src
+        run: uv run ty check
+      - name: Security lint of the harness
+        run: uv run bandit -c pyproject.toml -r src -q
+      - name: Known vulnerabilities in dependencies
+        run: |
+          uv export --frozen --format requirements-txt --all-extras --no-emit-project -q \
+            -o "$RUNNER_TEMP/requirements.txt"
+          uv run pip-audit -r "$RUNNER_TEMP/requirements.txt" --disable-pip --require-hashes \
+            --progress-spinner off
       - name: Tests (coverage must stay at 80% or more)
         run: uv run pytest -q
       - name: Catalog
         run: uv run itsuite validate
       - name: Lock file matches the pins
         run: uv run itsuite lock --check
+      - name: Docs match the catalog
+        run: uv run itsuite docs --check
 
   upstream:
     if: github.event_name == 'workflow_dispatch'
@@ -63,3 +75,22 @@ jobs:
         run: |
           curl -sSfL --max-time 300 -o "$RUNNER_TEMP/cwec.xml.zip" https://cwe.mitre.org/data/xml/cwec_latest.xml.zip
           uv run python scripts/check_cwe_families.py "$RUNNER_TEMP/cwec.xml.zip"
+
+  integration:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with:
+          version: "0.9.24"
+          python-version: "3.14"
+      - name: Install
+        run: uv sync --locked --extra dev
+      - name: Install the pinned tools the real runs use
+        run: uv run itsuite tools install bandit
+      - name: Real runs (real targets, tools and Docker)
+        run: uv run pytest -m integration --no-cov -v

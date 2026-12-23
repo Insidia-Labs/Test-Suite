@@ -1,6 +1,5 @@
 id: zap
 name: OWASP ZAP
-role: baseline
 version: 2.17.0
 source: https://github.com/zaproxy/zaproxy
 license: Apache-2.0

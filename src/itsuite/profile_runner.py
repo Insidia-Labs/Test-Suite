@@ -6,17 +6,19 @@ line is scored are skipped; anything else (crashed, unscored, never started) run
 again. Runs that raise before the tool starts are recorded too, with the reason.
 """
 
-from __future__ import annotations
-
 import fcntl
 import json
+import logging
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
+
+from itsuite.enums import RunStatus
+from itsuite.records import Score
 
 
 @dataclass(frozen=True)
@@ -36,6 +38,20 @@ def expand(plan: Sequence[tuple[str, str, str, str]], repeats: int) -> list[Plan
     return [PlanItem(t, m, v, k, r) for t, m, v, k in plan for r in range(1, repeats + 1)]
 
 
+log = logging.getLogger(__name__)
+
+
+class Outcome(TypedDict, total=False):
+    """One line of a profile's ledger: what happened to one planned run."""
+
+    item: str
+    at: str
+    run_id: str | None
+    status: str | None
+    scored: bool | None
+    reason: str | None
+
+
 class Ledger:
     """Append-only JSON lines, safe to write from several threads and processes."""
 
@@ -43,21 +59,25 @@ class Ledger:
         self.path = path
         self._lock = threading.Lock()
 
-    def entries(self) -> dict[str, dict[str, Any]]:
+    def entries(self) -> dict[str, Outcome]:
+        """The last outcome recorded for each plan item."""
         if not self.path.exists():
             return {}
-        last: dict[str, dict[str, Any]] = {}
+        last: dict[str, Outcome] = {}
         for line in self.path.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 entry = json.loads(line)
                 last[str(entry["item"])] = entry
         return last
 
-    def record(self, item: PlanItem, outcome: Mapping[str, Any]) -> None:
-        line = json.dumps({
-            "item": item.item_id, "at": datetime.now(UTC).isoformat(timespec="seconds"),
-            **outcome,
-        })  # fmt: skip
+    def record(self, item: PlanItem, outcome: Outcome) -> None:
+        line = json.dumps(
+            {
+                "item": item.item_id,
+                "at": datetime.now(UTC).isoformat(timespec="seconds"),
+                **outcome,
+            }
+        )
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._lock, self.path.open("a", encoding="utf-8") as handle:
             fcntl.flock(handle, fcntl.LOCK_EX)
@@ -71,24 +91,35 @@ def pending(items: Sequence[PlanItem], ledger: Ledger, resume: bool) -> list[Pla
     return [item for item in items if item.item_id not in done]
 
 
-RunOne = Callable[[PlanItem], Mapping[str, Any]]
-Report = Callable[[PlanItem, Mapping[str, Any]], None]
+RunOne = Callable[[PlanItem], Score]
+Report = Callable[[PlanItem, Outcome], None]
 
 
-def _attempt(item: PlanItem, run_one: RunOne) -> dict[str, Any]:
+def _attempt(item: PlanItem, run_one: RunOne) -> Outcome:
     try:
         score = run_one(item)
     except Exception as exc:  # one failed run must not stop the profile; it is recorded
+        log.exception("harness error in %s", item.item_id)
         return {
             "scored": False,
-            "status": "harness-error",
+            "status": RunStatus.HARNESS_ERROR,
             "reason": f"{type(exc).__name__}: {exc}",
         }
-    return {k: score.get(k) for k in ("run_id", "status", "scored", "reason")}
+    return {
+        "run_id": score.get("run_id"),
+        "status": score.get("status"),
+        "scored": score.get("scored"),
+        "reason": score.get("reason"),
+    }
 
 
-def run(items: Sequence[PlanItem], run_one: RunOne, ledger: Ledger, jobs: int = 1,
-        report: Report | None = None) -> dict[str, int]:  # fmt: skip
+def run(
+    items: Sequence[PlanItem],
+    run_one: RunOne,
+    ledger: Ledger,
+    jobs: int = 1,
+    report: Report | None = None,
+) -> dict[str, int]:
     """Run every item (``jobs`` at a time); returns counts of scored and not scored."""
     counts = {"scored": 0, "not_scored": 0}
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:

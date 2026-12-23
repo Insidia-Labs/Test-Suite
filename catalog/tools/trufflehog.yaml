@@ -1,6 +1,5 @@
 id: trufflehog
 name: TruffleHog
-role: baseline
 version: 3.99.9
 source: https://github.com/trufflesecurity/trufflehog
 license: AGPL-3.0

@@ -1,6 +1,5 @@
 id: gitleaks
 name: Gitleaks
-role: baseline
 version: 8.30.1
 source: https://github.com/gitleaks/gitleaks
 license: MIT
