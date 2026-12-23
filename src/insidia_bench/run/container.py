@@ -1,11 +1,11 @@
 """Container (sealed) mode: the tool runs in its own image and sees only what is mounted.
 
 Mounted: the view (read-only), the input folder (read-only), the out folder, the
-tool's folder and ``tools/common.sh`` (read-only). Nothing else from the
-host, and no Docker socket, so the answer cache and the target's images are out of
-reach. Against a live target the tool joins only the edge network, where it can
-reach the gateway and the internet (for its own model API) but not the target's
-other services, such as its database.
+tool's folder, ``tools/common.sh`` and the pinned tool data (rules and databases, which
+hold no answers; read-only). Nothing else from the host, and no Docker socket, so the
+answer cache and the target's images are out of reach. Against a live target the tool
+joins only the edge network, where it can reach the gateway and the internet (for its
+own model API) but not the target's other services, such as its database.
 """
 
 import os
@@ -26,6 +26,7 @@ class ContainerPlan:
     view_dir: str
     adapter_dir: Path
     common_sh: Path
+    tool_data: Path
     network: str
     env_names: tuple[str, ...]
 
@@ -36,6 +37,7 @@ def mounts(plan: ContainerPlan) -> list[str]:
         f"{plan.run_dir / 'input'}:{ROOT}/input:ro",
         f"{plan.adapter_dir}:{ROOT}/adapter:ro",
         f"{plan.common_sh}:{ROOT}/common.sh:ro",
+        f"{plan.tool_data}:{ROOT}/tool-data:ro",
     ]
     if plan.view_dir:
         pairs.append(f"{plan.view_dir}:{ROOT}/src:ro")

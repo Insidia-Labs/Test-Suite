@@ -23,3 +23,29 @@ finished_if() {
   echo "ibench: tool exited $code" >&2
   exit "$code"
 }
+
+# pinned_file <url> <sha256> <name>
+# Prints the path of a data file pinned by its SHA-256 (rules an upstream serves without
+# versions), downloading it into the tool-data folder the first time. Content that
+# differs from the pin is refused: upstream changed it, and scanning with it would be a
+# different measurement. Sealed runs see the folder read-only, so a file must have been
+# fetched by an earlier run outside a container.
+pinned_file() {
+  local url="$1" sha="$2" name="$3" dir="${IBENCH_TOOL_DATA:?IBENCH_TOOL_DATA is not set}"
+  local path="$dir/${sha:0:16}-$name" got
+  if [[ ! -f "$path" ]]; then
+    mkdir -p "$dir"
+    if ! curl -fsSL "$url" -o "$path.part"; then
+      echo "ibench: could not download $url" >&2
+      exit 3
+    fi
+    got=$(sha256sum "$path.part" | cut -d' ' -f1)
+    if [[ "$got" != "$sha" ]]; then
+      rm -f "$path.part"
+      echo "ibench: $url changed upstream (pinned $sha, got $got); pin the new one on purpose" >&2
+      exit 3
+    fi
+    mv "$path.part" "$path"
+  fi
+  printf '%s\n' "$path"
+}

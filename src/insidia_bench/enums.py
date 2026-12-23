@@ -133,6 +133,7 @@ class PinKind(StrEnum):
 
     GIT = "git"
     ARCHIVE = "archive"
+    FILE = "file"  # data an upstream serves without versions, pinned by its SHA-256
     IMAGE = "image"
     PYPI = "pypi"
     APT_SNAPSHOT = "apt-snapshot"

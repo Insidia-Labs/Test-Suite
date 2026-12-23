@@ -29,9 +29,13 @@ class CheckResult:
 
 
 def tool_env(tool: ToolSpec, cache: Path, extra: dict[str, str]) -> dict[str, str]:
-    """The adapter's environment: scrubbed, with the suite's tools first on PATH."""
+    """The adapter's environment: scrubbed, with the suite's tools first on PATH and the
+    folder for pinned tool data in IBENCH_TOOL_DATA."""
     env = clean_env(tool.env_passthrough, extra)
     env["PATH"] = str(bin_dir(cache)) + os.pathsep + env.get("PATH", "")
+    data = cache / "tool-data"  # rules and databases adapters pin (never answers)
+    data.mkdir(parents=True, exist_ok=True)
+    env["IBENCH_TOOL_DATA"] = str(data)
     if tool.install is not None and tool.install.kind == InstallKind.DOCKER:
         env["IBENCH_TOOL_IMAGE"] = tool.install.image  # the one place its digest is pinned
     return env

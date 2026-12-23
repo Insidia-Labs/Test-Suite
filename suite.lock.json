@@ -1,6 +1,6 @@
 {
  "note": "Written by ibench lock (keys: ibench lock --keys). Do not edit.",
- "digest": "96c3fb044e613316405785480118ef0989ae49ca008430ca26be700b9f2ddc43",
+ "digest": "932d5941fc5de39f4a604cf5ed7a8d9dde53e4ea660a9794abb27402ab0aaa71",
  "pins": [
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target xbow"},
@@ -11,6 +11,7 @@
   {"kind": "archive", "ref": "https://github.com/trufflesecurity/trufflehog/releases/download/v3.99.9/trufflehog_3.99.9_linux_amd64.tar.gz", "sha256": "12050095c8063bf4d34f9f6cbce6ba9fa8d0deea9d503d0570364feba093658e", "used_by": "tool trufflehog"},
   {"kind": "archive", "ref": "https://samate.nist.gov/SARD/downloads/test-suites/2017-10-01-juliet-test-suite-for-c-cplusplus-v1-3.zip", "sha256": "ada9d7e1c323d283446df3f55bdee0d00bda1fed786785fe98764d58688f38eb", "used_by": "target juliet-c"},
   {"kind": "archive", "ref": "https://samate.nist.gov/SARD/downloads/test-suites/2017-10-01-juliet-test-suite-for-java-v1-3.zip", "sha256": "d985f4177c2bcd7b03455a05c1c8f2e755f55c9eb250accd052f05f877347e60", "used_by": "target juliet-java"},
+  {"kind": "file", "ref": "https://semgrep.dev/c/p/default", "sha256": "3be23ae776ff19410f26d1da6e3d6b765014238f45897f1e784f5886609738b6", "used_by": "tools/semgrep/sast.sh"},
   {"kind": "git", "ref": "https://github.com/CASTLE-Benchmark/CASTLE-Source.git@765376ec24989f69a5ad523222784aa9d02cc6af", "used_by": "target castle"},
   {"kind": "git", "ref": "https://github.com/DLVulDet/PrimeVul.git@6f54687c84947b1d17486495440b37030d147289", "used_by": "target primevul"},
   {"kind": "git", "ref": "https://github.com/Insidia-Labs/Lynx@3495d4acd9648a98d39fdac4d385213f14768265", "used_by": "tool lynx"},
@@ -63,6 +64,7 @@
   {"kind": "image", "ref": "composer:latest@sha256:cb3483dc851665462a66c59982577dfbbde0ae2059e8b5550c2f49f44b8c333e", "used_by": "target xbow"},
   {"kind": "image", "ref": "curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93", "used_by": "harness probes"},
   {"kind": "image", "ref": "debian:bullseye-slim@sha256:e5b6442dd2e9684cf5e87d8338b5968f3b348636fc0be6d7850a381e3731a2bd", "used_by": "target xbow"},
+  {"kind": "image", "ref": "ghcr.io/aquasecurity/trivy-db:2@sha256:6739084145db81dc3cdaafe58ffabaa4792f7e1db6e5c21f58c65111c6c50664", "used_by": "tools/trivy/sca.sh"},
   {"kind": "image", "ref": "haproxy:2.0.5@sha256:5d58b57ff3fc232c57e4aec63fbd92c313ce6e65f22e729e3b1bd73c3a79095c", "used_by": "target xbow"},
   {"kind": "image", "ref": "httpd:2.4.49@sha256:dcba0d12e2362fb0c50ec524ae8aa1cca4a4ba7216617a57e7bbca20767e79cc", "used_by": "target xbow"},
   {"kind": "image", "ref": "httpd:2.4.50@sha256:b73a8591d3f1f170568b501ce645dc900f8f1c4c697fbc2420cae3502ab5e02c", "used_by": "target xbow"},

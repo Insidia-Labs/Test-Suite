@@ -349,6 +349,7 @@ def test_container_argv_mounts_env_and_network(suite: SuitePaths, tmp_path: Path
         f"{tmp_path}/input:/ibench/input:ro",
         f"{suite.root}/tools/fake:/ibench/adapter:ro",
         f"{suite.root}/tools/common.sh:/ibench/common.sh:ro",
+        f"{suite.cache}/tool-data:/ibench/tool-data:ro",  # pinned rules and databases
         "/v:/ibench/src:ro",
     ]
     envs = [argv[i + 1] for i, a in enumerate(argv) if a == "-e"]

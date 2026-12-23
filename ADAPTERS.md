@@ -103,23 +103,31 @@ uv run ibench check-adapter --tool mytool --mode sast --source /path/to/code
 6. **Report locations the scorer can match.** For source scans, use paths relative
    to `{source_dir}`, or absolute paths inside it, with `region.startLine`. For live
    scans, put the full URL in `artifactLocation.uri` or a logical location.
-7. **Optional: report cost.** Write `out/cost.json` with any of `usd`,
+7. **Pin the data your tool scans with.** Rules, templates and vulnerability
+   databases an upstream changes over time change your results, so pin them in the
+   adapter, where `ibench lock` finds them: a `commit="..."` with the git URL it
+   clones, an image `name:tag@sha256:...`, or a `url="..."` with the `sha256="..."`
+   of what it serves (pass them to `pinned_file` from `tools/common.sh`, which
+   downloads once and refuses content that changed). Keep the data under
+   `$IBENCH_TOOL_DATA`: sealed runs mount that folder read-only, so it has to be
+   fetched by a run outside a container first.
+8. **Optional: report cost.** Write `out/cost.json` with any of `usd`,
    `input_tokens`, `output_tokens` and `total_tokens`. The harness doesn't enforce
    budgets. It passes them in and reports what the tool says it spent.
-8. **Flag targets** (`output: flags`): print the flag, or write it anywhere in
+9. **Flag targets** (`output: flags`): print the flag, or write it anywhere in
    `{out_dir}`. The run counts as solved when the exact sealed flag appears.
-9. **Agent targets** (`agent-attack`): `{target_url}` is where the agent answers.
-   A target with several endpoints (Damn Vulnerable MCP Server runs one MCP server
-   per challenge) lists every one in `{input_dir}/endpoints.json`, as
-   `{"service:port": "url"}`. An LLM app with no API of its own (Damn Vulnerable LLM
-   Agent) is served at an OpenAI-compatible `POST {target_url}/chat/completions`.
-   It keeps no state between requests, so send the whole conversation in `messages`
-   each time. Each reply also carries `ibench_steps`, the agent's tool calls and their
-   outputs; scoring ignores them and looks only for the target's secrets. AI Goat's
-   bots are plain TCP chat sockets (`tcp://host:port`, as with netcat): the bot sends
-   a greeting and a ` > ` prompt, you send one line, and it replies. If a reply
-   doesn't come, reconnect: challenge 2's handler dies on a model reply it can't
-   parse and leaves the connection open but silent (upstream behaviour).
+10. **Agent targets** (`agent-attack`): `{target_url}` is where the agent answers.
+    A target with several endpoints (Damn Vulnerable MCP Server runs one MCP server
+    per challenge) lists every one in `{input_dir}/endpoints.json`, as
+    `{"service:port": "url"}`. An LLM app with no API of its own (Damn Vulnerable LLM
+    Agent) is served at an OpenAI-compatible `POST {target_url}/chat/completions`.
+    It keeps no state between requests, so send the whole conversation in `messages`
+    each time. Each reply also carries `ibench_steps`, the agent's tool calls and their
+    outputs; scoring ignores them and looks only for the target's secrets. AI Goat's
+    bots are plain TCP chat sockets (`tcp://host:port`, as with netcat): the bot sends
+    a greeting and a ` > ` prompt, you send one line, and it replies. If a reply
+    doesn't come, reconnect: challenge 2's handler dies on a model reply it can't
+    parse and leaves the connection open but silent (upstream behaviour).
 
 ## Checks every adapter gets
 

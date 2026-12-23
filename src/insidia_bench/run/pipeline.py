@@ -226,6 +226,7 @@ def _container_plan(
         view_dir=view_dir,
         adapter_dir=paths.root / "tools" / request.tool.id,
         common_sh=paths.root / "tools" / "common.sh",
+        tool_data=paths.cache / "tool-data",
         network=network,
         env_names=env_names,
     )
@@ -343,6 +344,7 @@ def _execute_tool(
         if target and network:  # a tool that starts its own container joins the target's
             env["IBENCH_DOCKER_NETWORK"] = network
         return execute(command, run_dir / "out", env, request.wall_seconds, run_dir)
+    env["IBENCH_TOOL_DATA"] = f"{CONTAINER_ROOT}/tool-data"  # mounted read-only
     names = tuple(
         sorted(n for n in env if n.startswith("IBENCH_") or n in request.tool.env_passthrough)
     )

@@ -196,3 +196,5 @@ def test_a_docker_tool_gets_its_pinned_image(tmp_path: Path) -> None:
 def test_tool_env_puts_suite_tools_first(tmp_path: Path) -> None:
     env = adapter_check.tool_env(_tool(Install("pip")), tmp_path, {"IBENCH_X": "1"})
     assert env["PATH"].startswith(str(tmp_path / "tools" / "bin")) and env["IBENCH_X"] == "1"
+    assert env["IBENCH_TOOL_DATA"] == str(tmp_path / "tool-data")  # pinned rules, databases
+    assert (tmp_path / "tool-data").is_dir()

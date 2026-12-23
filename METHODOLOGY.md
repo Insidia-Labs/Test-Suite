@@ -99,6 +99,12 @@ manifest, Python tools get exact `==` pins, and images are pulled by digest. Eac
 adapter refuses any other version. Helper images (the port gateway and the egress
 probe) are pinned by tag and digest in `src/insidia_bench/setup/images.py`.
 
+The data tools scan with is pinned the same way, in the adapter: Semgrep's
+`p/default` by SHA-256 (the registry has no versions, so a changed ruleset stops the
+run until it is pinned again on purpose), Trivy's vulnerability database by digest
+(with offline scans and the misconfiguration checks built into its release), and
+Nuclei's templates by commit. Each is downloaded once into `.cache/tool-data`.
+
 Answer keys are pinned too. `suite.lock.json` holds each key's SHA-256
 (`ibench lock --keys`, from the sources fetched), and a run whose key comes out
 different is refused, on any machine. A key not pinned yet must match the first
@@ -291,6 +297,8 @@ the suite model as a plain completion.
   6-step limit. Secrets then appear only in the agent's tool steps (`ibench_steps`, what
   DVLA's own UI shows in its status boxes), so a tool that reads only the final reply
   can miss a goal it reached.
-- Some tools pull rules or vulnerability data at run time (Semgrep's
-  `p/default`, Trivy's database). Their results depend on the date, which every
-  run records.
+- Rules and vulnerability data are pinned (Semgrep's `p/default` by SHA-256, Trivy's
+  database by digest, Nuclei's templates by commit; see 1.4), but they are snapshots:
+  a CVE published after a snapshot is unknown to the tool. Re-pinning one is a new
+  measurement, and the lock digest in `run.json` tells runs apart. Semgrep runs saved
+  before 2026-12-23 used whatever `p/default` held on their date.

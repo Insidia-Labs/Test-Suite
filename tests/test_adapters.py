@@ -6,6 +6,7 @@ adapters left out need the network (Nuclei's templates), Docker (ZAP) or Argus's
 scan layout; shellcheck still covers them in CI.
 """
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -63,11 +64,22 @@ def _pinned(script: Path) -> tuple[str, str]:
     return found.group(1), found.group(2)
 
 
+def _seed_pinned_data(script: Path, data: Path) -> None:
+    """Put a stand-in where the adapter keeps its pinned data file, so no test downloads it
+    (pinned_file trusts a file the cache already holds under its digest name)."""
+    text = script.read_text()
+    sha = re.search(r'^sha256="([0-9a-f]{64})"', text, re.MULTILINE)
+    name = re.search(r'pinned_file "\$url" "\$sha256" (\S+)\)', text)
+    if sha and name:
+        write(data, f"{sha.group(1)[:16]}-{name.group(1)}", "rules: []\n")
+
+
 def _run(
     tmp_path: Path, tool: str, mode: Mode, version: str = "", code: int = 0
 ) -> subprocess.CompletedProcess[str]:
     script = _script(tool, mode)
     command, pinned = _pinned(script)
+    _seed_pinned_data(script, tmp_path / "tool-data")
     fake = write(tmp_path, f"bin/{command}", FAKE_TOOL)
     fake.chmod(0o755)
     src, out = tmp_path / "src", tmp_path / "out"
@@ -77,6 +89,7 @@ def _run(
         "PATH": f"{fake.parent}:/usr/bin:/bin",
         "HOME": str(tmp_path),
         "IBENCH_OUT_DIR": str(out),
+        "IBENCH_TOOL_DATA": str(tmp_path / "tool-data"),
         "FAKE_VERSION": f"{command} version {version or pinned}",
         "FAKE_EXIT": str(code),
     }
@@ -112,6 +125,32 @@ def test_a_tool_that_did_not_finish_fails_the_adapter(
     tmp_path: Path, tool: str, mode: Mode
 ) -> None:
     assert _run(tmp_path, tool, mode, code=99).returncode != 0
+
+
+def _pinned_file(tmp_path: Path, url: str, sha: str) -> subprocess.CompletedProcess[str]:
+    common = SUITE_ROOT / "tools" / "common.sh"
+    return subprocess.run(
+        ["bash", "-c", f'source "{common}"; pinned_file "{url}" "{sha}" rules.yaml'],
+        env={"PATH": "/usr/bin:/bin", "IBENCH_TOOL_DATA": str(tmp_path / "data")},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def test_pinned_data_is_downloaded_once_and_must_match_its_digest(tmp_path: Path) -> None:
+    upstream = write(tmp_path, "upstream/rules.yaml", "rules: []\n")
+    sha = hashlib.sha256(upstream.read_bytes()).hexdigest()
+    done = _pinned_file(tmp_path, upstream.as_uri(), sha)
+    assert done.returncode == 0, done.stderr
+    kept = Path(done.stdout.strip())
+    assert kept.read_text() == "rules: []\n" and kept.parent == tmp_path / "data"
+    upstream.write_text("rules: [changed]\n")  # kept, so upstream isn't read again
+    assert _pinned_file(tmp_path, upstream.as_uri(), sha).stdout.strip() == str(kept)
+    changed = _pinned_file(tmp_path, upstream.as_uri(), "0" * 64)
+    assert changed.returncode == 3 and "changed upstream" in changed.stderr
+    assert sorted(p.name for p in (tmp_path / "data").iterdir()) == [kept.name]
 
 
 def test_osv_scanner_exit_one_means_it_found_something(tmp_path: Path) -> None:

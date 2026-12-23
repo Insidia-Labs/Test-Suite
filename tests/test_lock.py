@@ -1,5 +1,6 @@
 """The lock file lists every pin; checks find a stale lock and pins that no longer resolve."""
 
+import hashlib
 import json
 import subprocess
 from collections.abc import Sequence
@@ -36,6 +37,12 @@ def test_collect_finds_pins_in_the_catalog_files_and_code() -> None:
     assert any(i.startswith("rootcauz/ai-base:0.0.1@sha256:") for i in images)  # a Dockerfile
     assert any(i.startswith("alpine/socat:") for i in images)  # the harness's own gateway
     assert any(i.startswith("composer:latest@sha256:") for i in images)  # XBOW base images
+    assert any(i.startswith("ghcr.io/aquasecurity/trivy-db:2@sha256:") for i in images)
+    files = [p for p in pins if p.kind == "file"]  # data an adapter pins by content
+    assert [(p.ref, p.used_by) for p in files] == [
+        ("https://semgrep.dev/c/p/default", "tools/semgrep/sast.sh")
+    ]
+    assert len(files[0].sha256) == 64
     assert "20261119T000000Z" in _refs("apt-snapshot")
     archives = [p for p in pins if p.kind == "archive"]
     assert archives and all(len(p.sha256) == 64 for p in archives)
@@ -130,6 +137,15 @@ def test_image_pin_check_uses_the_registry() -> None:
     assert suite_lock.check_image(pin, runner(0)) == ("ok", "")
     assert suite_lock.check_image(pin, runner(1, "ERROR: a/b: not found"))[0] == "missing"
     assert suite_lock.check_image(pin, runner(1, "ERROR: dial tcp: i/o timeout"))[0] == "error"
+
+
+def test_a_file_pin_is_checked_by_its_content(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = b"rules: []\n"
+    monkeypatch.setattr(suite_lock, "http_body", lambda url, limit: body)
+    good = Pin("file", "https://x/rules", "tool", hashlib.sha256(body).hexdigest())
+    assert suite_lock.check_file(good) == ("ok", "")
+    status, detail = suite_lock.check_file(Pin("file", "https://x/rules", "tool", "0" * 64))
+    assert status == "missing" and "changed upstream" in detail
 
 
 def test_check_online_reports_only_problems() -> None:

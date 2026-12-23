@@ -10,7 +10,9 @@ modes:
   iac:
     command: bash {adapter_dir}/iac.sh {source_dir} {out_dir}
     output: sarif
-notes: The vulnerability database is downloaded at run time and changes daily.
+notes: >-
+  The vulnerability database is pinned by digest in the adapter and downloaded once;
+  scans are offline. Misconfiguration checks are the ones built into this release.
 install:
   kind: archive
   url: https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz

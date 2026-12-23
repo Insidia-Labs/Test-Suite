@@ -126,11 +126,14 @@ def _model_pins(model: ModelSpec) -> list[Pin]:
 _IMAGE_REF = re.compile(r"[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}")
 _COMMIT_VAR = re.compile(r'^commit="([0-9a-f]{40})"', re.MULTILINE)
 _GIT_URL = re.compile(r"https://\S+?\.git\b")
+_URL_VAR = re.compile(r'^url="(https://[^"]+)"', re.MULTILINE)
+_SHA_VAR = re.compile(r'^sha256="([0-9a-f]{64})"', re.MULTILINE)
 
 
 def _file_pins(root: Path) -> list[Pin]:
-    """Image digests in the suite's Dockerfiles and adapter scripts, and a script's pinned
-    ``commit="..."`` together with the git URL it clones (Nuclei's templates)."""
+    """Image digests in the suite's Dockerfiles and adapter scripts, a script's pinned
+    ``commit="..."`` together with the git URL it clones (Nuclei's templates), and a
+    script's ``url="..."`` with the ``sha256="..."`` of what it serves (Semgrep's rules)."""
     files = sorted((root / "targets").glob("**/Dockerfile")) + sorted(
         (root / "tools").glob("**/*.sh")
     )
@@ -138,6 +141,9 @@ def _file_pins(root: Path) -> list[Pin]:
     for path in files:
         text, who = path.read_text(encoding="utf-8"), path.relative_to(root).as_posix()
         pins += [Pin(PinKind.IMAGE, ref, who) for ref in _IMAGE_REF.findall(text)]
+        file_url, sha = _URL_VAR.search(text), _SHA_VAR.search(text)
+        if file_url and sha:
+            pins.append(Pin(PinKind.FILE, file_url.group(1), who, sha.group(1)))
         commit, url = _COMMIT_VAR.search(text), _GIT_URL.search(text)
         if commit and url:
             pins.append(Pin(PinKind.GIT, f"{url.group(0)}@{commit.group(1)}", who))
@@ -180,6 +186,34 @@ def stale(root: Path, pins: Iterable[Pin]) -> list[str]:
     return [f"+ {_line(p)}" for p in sorted(current - locked)] + [
         f"- {_line(p)}" for p in sorted(locked - current)
     ]
+
+
+FILE_LIMIT = 64 << 20  # a pinned data file larger than this is a mistake
+
+
+def http_body(url: str, limit: int) -> bytes:
+    """What a GET answers with, up to ``limit`` bytes (one more, to tell it was cut)."""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    # the URLs are pinned https refs from the suite's own adapter scripts
+    with urllib.request.urlopen(request, timeout=60) as response:  # nosec B310
+        return bytes(response.read(limit + 1))
+
+
+def check_file(pin: Pin) -> tuple[PinStatus, str]:
+    """A file an upstream serves without versions still resolves only if its content is
+    the pinned content."""
+    try:
+        body = http_body(pin.ref, FILE_LIMIT)
+    except urllib.error.HTTPError as exc:
+        return _from_status(exc.code)
+    if len(body) > FILE_LIMIT:
+        return PinStatus.ERROR, f"larger than {FILE_LIMIT >> 20} MiB"
+    got = hashlib.sha256(body).hexdigest()
+    return (
+        (PinStatus.OK, "")
+        if got == pin.sha256
+        else (PinStatus.MISSING, f"changed upstream ({got[:12]})")
+    )
 
 
 def http_status(url: str) -> int:
@@ -266,6 +300,7 @@ Checker = Callable[[Pin], tuple[PinStatus, str]]
 CHECKERS: Mapping[PinKind, Checker] = {
     PinKind.GIT: check_git,
     PinKind.ARCHIVE: check_archive,
+    PinKind.FILE: check_file,
     PinKind.IMAGE: check_image,
     PinKind.PYPI: check_pypi,
     PinKind.HF_MODEL: check_hf_model,
