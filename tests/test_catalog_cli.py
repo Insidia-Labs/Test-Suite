@@ -375,7 +375,7 @@ def test_cli_import_upstream(
 
 def test_find_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("IBENCH_ROOT", raising=False)
-    assert cli.find_root(SUITE_ROOT / "src" / "ibench") == SUITE_ROOT
+    assert cli.find_root(SUITE_ROOT / "src" / "insidia_bench") == SUITE_ROOT
     with pytest.raises(CatalogError):
         cli.find_root(tmp_path)
 
