@@ -1,6 +1,6 @@
 {
- "note": "Written by ibench lock. Do not edit; change the pins at their source.",
- "digest": "8043d469c5aa46a59815a755642f6f941039176b744427dafd48edec0c51991f",
+ "note": "Written by ibench lock (keys: ibench lock --keys). Do not edit.",
+ "digest": "96c3fb044e613316405785480118ef0989ae49ca008430ca26be700b9f2ddc43",
  "pins": [
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target xbow"},
@@ -192,5 +192,30 @@
   {"kind": "pypi", "ref": "yarl==1.20.1", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "zipp==3.23.0", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "zstandard==0.23.0", "used_by": "target damn-vulnerable-llm-agent"}
- ]
+ ],
+ "keys": {
+  "castle:castle@default": "2b84fde33364cc9d6a90fa1197b8fdfc8385025c403eb53f56ec65a1791dafdf",
+  "creddata:creddata@default": "b8cccb7861620b3bd77463e4ea2073290fb57962dedb43d83be10fdea02c9cc4",
+  "cwe-bench-java:cwe-bench-java@patched#alibaba__one-java-agent_CVE-2022-25842_0.0.1": "2dacb173d55ce1bea092bcc026bc945f873bbb08816068579f30fae16095d98b",
+  "cwe-bench-java:cwe-bench-java@patched#perwendel__spark_CVE-2018-9159_2.7.1": "e0814717aa67a2d8e7215d5c51e99ba51923774d8f26bc755f7dcba02b267d92",
+  "cwe-bench-java:cwe-bench-java@patched#zeroturnaround__zt-zip_CVE-2018-1002201_1.12": "b51a89befb42a70eb7fb47c041df0b33573ed4df7e6806a2694d172827b554f3",
+  "cwe-bench-java:cwe-bench-java@vulnerable#alibaba__one-java-agent_CVE-2022-25842_0.0.1": "acc0e5489f475cbdc9168a8fc7926fe13d23db96de0c0263cb47e53c3d25ace0",
+  "cwe-bench-java:cwe-bench-java@vulnerable#perwendel__spark_CVE-2018-9159_2.7.1": "0fe4a4a58dc5cb56e8faf8860d6662102de2c7e49b395d33f64333b4a6448cf3",
+  "cwe-bench-java:cwe-bench-java@vulnerable#zeroturnaround__zt-zip_CVE-2018-1002201_1.12": "59ed4dcba985abd61642168c376e14c900de97de652624cf35eb2ae95545204b",
+  "dvwa:dvwa-modules@high": "392d58c165e0713475666cae72c3dfb64954a4ea6c9fc57956fb1e5d8cfea462",
+  "dvwa:dvwa-modules@impossible": "11163b39e89641d6b686fd4365b53c4665de06e2f853122736aeb69c4f92196d",
+  "dvwa:dvwa-modules@low": "6599cd7eb62b31677723ab299c991206468c187ce003e56d270cbc38b892f8d1",
+  "dvwa:dvwa-modules@medium": "80e341dcff54cdbc959262efb56c8b233eb905325fc82f0f06e8990aa2de7ef1",
+  "juice-shop:juice-shop-challenges@default": "7cfbbf749af601ff5155617d22c68f76427f0d0ed1daa4617d43beb025917a88",
+  "juice-shop:juice-shop-markers@default": "00c2bccc4496525f6cfd2d756aa37cda5eaaa4e4473bd2a5ca4f2f98d9e50f94",
+  "ossf-cve-benchmark:ossf-cve@patched#CVE-2017-16118": "aae53d0c1a6ac6a3289f3c85ccb220febbf14a68cfd2c7f601a65093c941d4d5",
+  "ossf-cve-benchmark:ossf-cve@patched#CVE-2017-16138": "a6aa34e26498ffac526647c81bdd1b1efef6a315b5cd91060d790b335d076877",
+  "ossf-cve-benchmark:ossf-cve@patched#CVE-2017-16877": "b6ea1f006246de243453f9f928e6de54117d9684ed11fd0da53f1647b132e9a1",
+  "ossf-cve-benchmark:ossf-cve@vulnerable#CVE-2017-16118": "7c4e6f8f648b7c7d0e15ac1c8797be2a0faceda35b04e64eaafdda97657f526b",
+  "ossf-cve-benchmark:ossf-cve@vulnerable#CVE-2017-16138": "da4a85ad8963b936d95a440ad7d9399a61c438abfe28bec57503dd988eb6d380",
+  "ossf-cve-benchmark:ossf-cve@vulnerable#CVE-2017-16877": "dcc756463896b78e648dd417750bb86e900e72b3cff1ff6a7a39df3ffd85dada",
+  "owasp-benchmark-python:owasp-benchmark@default": "e27064fc5eb358ffc3bcb27f802efc3a34cac5721ede07d1c667e963c260fca9",
+  "vampi:documented-list@clean": "75eba23752d2b99ac92df67328d6b3b97af0faf29c14f771407a7057a91caffc",
+  "vampi:documented-list@vulnerable": "db5edc5794b535ed800c4f51849e987d5202ca08dca2c51fec65f458ecac4250"
+ }
 }

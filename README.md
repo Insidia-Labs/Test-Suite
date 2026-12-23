@@ -60,8 +60,10 @@ uv run ibench report
 ```
 
 Each run writes `results/<run-id>/` with `run.json` (what ran, the pins, the
-status), `score.json`, `adjudication.jsonl` (findings that matched no case, for a
-person to review), the tool's logs and its output.
+status, the suite's commit and lock digest), `score.json`, `adjudication.jsonl`
+(findings that matched no case, for a person to review), the tool's logs and its
+output. A rescore that changes a run's numbers keeps the old score in
+`score-history/`.
 
 ```bash
 uv run ibench scorecard                     # per-tool scorecard and comparison
@@ -114,12 +116,14 @@ run Bandit on OWASP Benchmark Python and start VAmPI for real.
 Every pin the suite depends on is listed in `suite.lock.json`: target commits and
 archive hashes, tool installs, the model revision, image digests (in the catalog,
 Dockerfiles, adapter scripts and the harness itself), the Debian snapshot date and
-pip pins. After changing a pin, write the lock file again and commit it with the
-change. The status above and [docs/TARGETS.md](docs/TARGETS.md) are written from the
+pip pins. It also pins the digest of every answer key, so a key can't come out
+different on another machine. After changing a pin, write the lock file again and
+commit it with the change. The status above and [docs/TARGETS.md](docs/TARGETS.md) are written from the
 catalog the same way:
 
 ```bash
 uv run ibench lock            # write suite.lock.json
+uv run ibench lock --keys     # also re-pin the answer keys the fetched sources build
 uv run ibench lock --check    # fail if it is out of date (CI runs this)
 uv run ibench lock --online   # ask upstream whether every pin still resolves
 uv run ibench docs            # write the catalog's facts into the docs

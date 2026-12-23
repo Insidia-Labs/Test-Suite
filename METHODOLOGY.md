@@ -94,10 +94,21 @@ Each target is pinned to a full git commit (or an archive SHA-256). The fetcher
 refuses to continue if the checked-out commit is different, and resets a cached
 checkout that a build or container wrote into. Tool versions are pinned in the
 tool manifests (`tools/<id>/tool.yaml`), and `ibench tools install` installs
-exactly those versions: release downloads are kept only if their SHA-256 matches the manifest, Python
-tools get exact `==` pins, and images are pulled by digest. Each adapter refuses
-any other version. Helper images (the port gateway and the egress probe)
-are pinned by tag and digest in `src/insidia_bench/setup/images.py`.
+exactly those versions: release downloads are kept only if their SHA-256 matches the
+manifest, Python tools get exact `==` pins, and images are pulled by digest. Each
+adapter refuses any other version. Helper images (the port gateway and the egress
+probe) are pinned by tag and digest in `src/insidia_bench/setup/images.py`.
+
+Answer keys are pinned too. `suite.lock.json` holds each key's SHA-256
+(`ibench lock --keys`, from the sources fetched), and a run whose key comes out
+different is refused, on any machine. A key not pinned yet must match the first
+digest sealed on that machine. Flag keys get a new flag every run, so they are
+never pinned.
+
+Each `run.json` records the suite's commit (ending in `-dirty` when tracked files
+had uncommitted edits) and the lock file's digest, and each `score.json` records the
+same for the code that scored it. Rescoring keeps an earlier score whose numbers
+differ in the run's `score-history/`, so a number never changes without a trace.
 
 Pins were taken on 2026-11-19. The rule was the HEAD of the default branch, with
 one exception: crAPI's default branch is `develop`, so it is pinned to the

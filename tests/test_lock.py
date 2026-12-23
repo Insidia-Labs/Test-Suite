@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from conftest import SUITE_ROOT
-from insidia_bench import cli
+from insidia_bench import cli, provenance
 from insidia_bench.catalog.load import load_catalog
 from insidia_bench.setup import suite_lock
 from insidia_bench.setup.suite_lock import Pin
@@ -49,7 +49,7 @@ def test_repo_lock_file_is_up_to_date() -> None:
 def test_write_then_stale_reports_added_and_removed_pins(tmp_path: Path) -> None:
     pins = [Pin("pypi", "a==1", "tool x"), Pin("image", "b:1@sha256:" + "0" * 64, "harness")]
     assert suite_lock.stale(tmp_path, pins) == [f"{suite_lock.LOCK_FILE} is missing"]
-    digest = suite_lock.write(tmp_path, pins)
+    digest = suite_lock.write(tmp_path, pins, {})
     document = json.loads((tmp_path / suite_lock.LOCK_FILE).read_text())
     assert document["digest"] == digest and len(document["pins"]) == 2
     assert suite_lock.stale(tmp_path, pins) == []
@@ -58,7 +58,17 @@ def test_write_then_stale_reports_added_and_removed_pins(tmp_path: Path) -> None
         "+ pypi a==2 (tool x)",
         f"- image b:1@sha256:{'0' * 64} (harness)",
     ]
-    assert suite_lock.write(tmp_path, changed) != digest
+    assert suite_lock.write(tmp_path, changed, {}) != digest
+
+
+def test_answer_key_digests_are_pinned_in_the_lock_file(tmp_path: Path) -> None:
+    pins = [Pin("pypi", "a==1", "tool x")]
+    plain = suite_lock.write(tmp_path, pins, {})
+    pinned = suite_lock.write(tmp_path, pins, {"t:k@v": "b" * 64})
+    assert pinned != plain  # a re-pinned key changes the lock's digest
+    assert provenance.pinned_keys(tmp_path) == {"t:k@v": "b" * 64}
+    assert provenance.lock_digest(tmp_path) == pinned
+    assert suite_lock.stale(tmp_path, pins) == []  # --check compares pins only
 
 
 class Git:
@@ -144,3 +154,8 @@ def test_cli_lock_writes_and_checks(
     assert cli.main(["lock"]) == 0
     assert "pins" in capsys.readouterr().out
     assert cli.main(["lock", "--check"]) == 0
+    keys = {"castle:castle@default": "b" * 64}
+    lock_file = root / suite_lock.LOCK_FILE
+    suite_lock.write(root, suite_lock.collect(load_catalog(root), root), keys)
+    assert cli.main(["lock"]) == 0  # rewriting the pins keeps the pinned keys
+    assert provenance.pinned_keys(root) == keys and lock_file.is_file()

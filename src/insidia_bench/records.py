@@ -16,6 +16,10 @@ from insidia_bench.scoring.metrics import Rates
 
 RUN_FILE = "run.json"
 SCORE_FILE = "score.json"
+SCORE_HISTORY = "score-history"  # earlier scores a rescore replaced with different numbers
+# Format versions, written into each file. Files from before versions were recorded are 1.
+RUN_SCHEMA = 2  # 2: error, parallel_jobs, suite_commit, suite_lock
+SCORE_SCHEMA = 2  # 2: scored_with, findings_per_case, outside_key_share
 
 
 @dataclass(frozen=True)
@@ -50,13 +54,17 @@ class RunRecord:
     finished_at: str
     error: str = ""  # why a run that failed failed, when the harness knows
     parallel_jobs: int = 1  # runs sharing the machine with it: above 1, wall time isn't comparable
+    suite_commit: str = ""  # the suite checkout it ran from ("-dirty": with uncommitted edits)
+    suite_lock: str = ""  # suite.lock.json's digest: every pin and pinned answer key
 
     def write(self, run_dir: Path) -> None:
-        (run_dir / RUN_FILE).write_text(json.dumps(asdict(self), indent=1), encoding="utf-8")
+        document = {"schema": RUN_SCHEMA, **asdict(self)}
+        (run_dir / RUN_FILE).write_text(json.dumps(document, indent=1), encoding="utf-8")
 
 
 def load_run(run_dir: Path) -> RunRecord:
     data = json.loads((run_dir / RUN_FILE).read_text(encoding="utf-8"))
+    data.pop("schema", None)  # loading fills what older files lack, so it's today's format
     fields: dict[str, Any] = {
         **data,
         "level": Level(data["level"]),
@@ -86,6 +94,14 @@ class Cost(TypedDict, total=False):
     output_tokens: int
     total_tokens: int
     error: str
+
+
+class ScoredWith(TypedDict):
+    """What produced a score: the suite's commit and lock digest, and the file's format."""
+
+    suite_commit: str
+    suite_lock: str
+    schema: int
 
 
 class Score(TypedDict, total=False):
@@ -128,6 +144,7 @@ class Score(TypedDict, total=False):
     tool_reported_incomplete: bool
     already_solved_before_run: int
     cost: Cost | None
+    scored_with: ScoredWith
 
 
 def score_head(run: RunRecord) -> Score:

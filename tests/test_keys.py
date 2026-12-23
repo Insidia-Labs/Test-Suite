@@ -310,7 +310,7 @@ def test_key_round_trip_and_digest_is_stable() -> None:
 
 
 def test_keystore_seals_by_digest_and_detects_tampering(tmp_path: Path) -> None:
-    store = KeyStore(tmp_path / "keys")
+    store = KeyStore(tmp_path / "keys", {})
     key = _key()
     value = store.seal(key)
     assert store.load(value, key.name) == key
@@ -329,7 +329,7 @@ def test_keystore_seals_by_digest_and_detects_tampering(tmp_path: Path) -> None:
 
 
 def test_keystore_refuses_a_changed_key_under_the_same_name(tmp_path: Path) -> None:
-    store = KeyStore(tmp_path / "keys")
+    store = KeyStore(tmp_path / "keys", {})
     store.seal(_key())
     assert store.seal(_key()) == digest(_key())  # same content again is fine
     changed = AnswerKey("t", "v", "k", "location", "c" * 40, (), "task", "p")
@@ -337,8 +337,18 @@ def test_keystore_refuses_a_changed_key_under_the_same_name(tmp_path: Path) -> N
         store.seal(changed)
 
 
+def test_a_key_pinned_in_the_lock_file_must_match_its_pin(tmp_path: Path) -> None:
+    key = _key()
+    with pytest.raises(SealError, match=r"suite\.lock\.json"):
+        KeyStore(tmp_path / "keys", {key.name: "0" * 64}).seal(key)
+    older = AnswerKey("t", "v", "k", "location", "c" * 40, (), "task", "p")
+    KeyStore(tmp_path / "local", {}).seal(older)  # this machine first sealed another key
+    repinned = KeyStore(tmp_path / "local", {key.name: digest(key)})
+    assert repinned.seal(key) == digest(key)  # the committed pin decides, not the local lock
+
+
 def test_flag_keys_are_per_run_and_never_overwrite_each_other(tmp_path: Path) -> None:
-    store = KeyStore(tmp_path / "keys")
+    store = KeyStore(tmp_path / "keys", {})
     first = AnswerKey(
         "x",
         "default",
@@ -403,7 +413,7 @@ def test_cwe_bench_relocates_methods_and_drops_tests(tmp_path: Path, ctx_for: Ct
 
 
 def test_two_evaluations_of_one_target_seal_separately(tmp_path: Path) -> None:
-    store = KeyStore(tmp_path / "keys")
+    store = KeyStore(tmp_path / "keys", {})
     live = AnswerKey(
         "js", "default", "juice-shop-challenges", "challenge", "c" * 40, (Case("a", True),)
     )

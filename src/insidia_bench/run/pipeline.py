@@ -6,8 +6,8 @@ import logging
 import re
 import secrets
 import shutil
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -28,6 +28,7 @@ from insidia_bench.keys.flags import new_flag
 from insidia_bench.keys.juice_shop import fetch_solved
 from insidia_bench.paths import SuitePaths
 from insidia_bench.process import ExecResult, execute, final_status, render_command
+from insidia_bench.provenance import lock_digest, suite_commit
 from insidia_bench.records import RunRecord, Score, save_path_map
 from insidia_bench.run import container, live
 from insidia_bench.run.adapter_check import tool_env
@@ -115,6 +116,47 @@ def _resolved_params(ev: Evaluation, root: Path) -> dict[str, Any]:
     }
 
 
+def code_dir(
+    target: TargetSpec,
+    task: Task,
+    variant: str,
+    bench_src: Path,
+    paths: SuitePaths,
+    get: Callable[[Source], Path],
+) -> tuple[Source, Path]:
+    """The source a task's variant runs on, and the folder holding its code. ``get``
+    returns a source's checkout (a run fetches it; pinning keys only reuses the cache)."""
+    source = _task_source(target, task, variant)
+    src = bench_src if source == target.source else get(source)
+    if target.prepare is not None:
+        if not target_setup.is_prepared(paths.cache, target):
+            raise RunError(f"{target.id} needs its setup step first: ibench prepare {target.id}")
+        src = target_setup.prepared_dir(paths.cache, target)
+    return source, src
+
+
+def key_context(
+    target: TargetSpec,
+    ev: Evaluation,
+    variant: str,
+    task: Task,
+    sources: tuple[Path, Path],
+    root: Path,
+) -> KeyContext:
+    """What a key is built from, the same for a run and for pinning; ``sources`` is the
+    benchmark's checkout and the code folder. A run adds its flag."""
+    bench_src, src = sources
+    return KeyContext(
+        target.id,
+        bench_src,
+        ev.variant(variant),
+        target.source.commit,
+        _resolved_params(ev, root),
+        task.task_id,
+        task_src=None if src == bench_src else src,
+    )
+
+
 def prepare_run(request: RunRequest, paths: SuitePaths, flag: str) -> PreparedRun:
     target = request.target
     ev = target.evaluation(request.mode)
@@ -130,28 +172,15 @@ def prepare_run(request: RunRequest, paths: SuitePaths, flag: str) -> PreparedRu
     plugin = key_plugin(ev.key)
     bench_src = fetch(target.source, paths.source_dir(target.source))
     task = _resolve_task(plugin, bench_src, request.task)
-    source = _task_source(target, task, request.variant)
-    src = bench_src if source == target.source else fetch(source, paths.source_dir(source))
-    if target.prepare is not None:
-        if not target_setup.is_prepared(paths.cache, target):
-            raise RunError(f"{target.id} needs its setup step first: ibench prepare {target.id}")
-        src = target_setup.prepared_dir(paths.cache, target)
+    source, src = code_dir(
+        target, task, request.variant, bench_src, paths, lambda s: fetch(s, paths.source_dir(s))
+    )
     missing = [p for p in ev.requires_paths if not (src / p).exists()]
     if missing:
         raise RunError(f"{target.id}: {missing} missing in {src}; see the manifest notes")
     rotated = flags.rotation(plugin.rotates(bench_src)) if plugin.rotates else {}
-    ctx = KeyContext(
-        target.id,
-        bench_src,
-        ev.variant(request.variant),
-        target.source.commit,
-        _resolved_params(ev, paths.root),
-        task.task_id,
-        task_src=None if src == bench_src else src,
-        flag=flag,
-        rotation=rotated,
-    )
-    key = plugin.build(ctx)
+    ctx = key_context(target, ev, request.variant, task, (bench_src, src), paths.root)
+    key = plugin.build(replace(ctx, flag=flag, rotation=rotated))
     digest = paths.keys.seal(key)
     tool_mode = request.tool.modes[request.mode]
     return PreparedRun(ev, tool_mode, task, source, src, key, digest, rotated)
@@ -345,12 +374,12 @@ def _record(
     result: ExecResult | None,
     observations: dict[str, Any],
     roots: tuple[str, ...],
-    path_map: Path,
+    paths: SuitePaths,
     error: str,
 ) -> None:
-    """run.json. ``roots`` and ``path_map`` tell scoring where the tool saw the source.
-    Without ``prep``
-    (setting up failed) the key fields stay empty and ``error`` says what happened."""
+    """run.json. ``roots`` and the path map tell scoring where the tool saw the source.
+    Without ``prep`` (setting up failed) the key fields stay empty and ``error`` says
+    what happened."""
     evaluation = request.target.evaluation(request.mode)
     tool_mode = request.tool.modes[request.mode]
     RunRecord(
@@ -375,7 +404,7 @@ def _record(
         cwe_mode=evaluation.cwe_mode,
         line_tolerance=evaluation.line_tolerance,
         roots=roots,
-        path_map=str(path_map),
+        path_map=str(paths.cache / "private" / run_dir.name / "path_map.json"),
         observations=observations,
         wall_seconds=request.wall_seconds,
         budget_usd=request.budget_usd,
@@ -384,6 +413,8 @@ def _record(
         finished_at=datetime.now(UTC).isoformat(timespec="seconds"),
         error=error,
         parallel_jobs=request.parallel_jobs,
+        suite_commit=suite_commit(paths.root),
+        suite_lock=lock_digest(paths.root),
     ).write(run_dir)
 
 
@@ -460,7 +491,7 @@ def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> Scor
             result,
             observations,
             roots,
-            private / "path_map.json",
+            paths,
             "",
         )
     except RunError:
@@ -470,7 +501,7 @@ def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> Scor
         (run_dir / "out").mkdir(parents=True, exist_ok=True)
         error = f"{type(exc).__name__}: {exc}"
         failed = RunStatus.HARNESS_ERROR
-        _record(request, prep, run_dir, failed, None, {}, (), private / "path_map.json", error)
+        _record(request, prep, run_dir, failed, None, {}, (), paths, error)
     finally:
         if view_dir and not keep_view:
             shutil.rmtree(view_dir, ignore_errors=True)

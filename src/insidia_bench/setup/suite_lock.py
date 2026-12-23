@@ -5,9 +5,11 @@ revision, base-image digests, a Debian snapshot date, pip constraints, image dig
 Dockerfiles and adapter scripts, and the harness's own helper images. ``ibench lock``
 gathers them into ``suite.lock.json``, one line per pin, with a digest of the whole
 set. A pin change then shows up as a diff, and CI fails when the lock file is out of
-date. ``ibench lock --online`` asks upstream whether each pin still resolves (a
-force-pushed commit, a deleted release or image, a yanked package), and tells "gone"
-apart from "couldn't check".
+date. ``ibench lock --keys`` also pins each answer key's digest, so a key built on
+another machine must come out the same (CI can't build keys: it has no sources).
+``ibench lock --online`` asks upstream whether each pin still resolves (a force-pushed
+commit, a deleted release or image, a yanked package), and tells "gone" apart from
+"couldn't check".
 """
 
 import hashlib
@@ -27,9 +29,10 @@ from insidia_bench.catalog.load import Catalog
 from insidia_bench.catalog.models import ModelSpec, TargetSpec, ToolSpec
 from insidia_bench.enums import InstallKind, PinKind, PinStatus, SourceKind
 from insidia_bench.process import Runner
+from insidia_bench.provenance import LOCK_FILE
 from insidia_bench.setup import apt_pin, images
 
-LOCK_FILE = "suite.lock.json"
+__all__ = ["LOCK_FILE"]
 USER_AGENT = "insidia-bench-lock (pin check)"
 
 
@@ -150,22 +153,20 @@ def _line(pin: Pin) -> str:
     return f"{pin.kind} {pin.ref} ({pin.used_by})"
 
 
-def write(root: Path, pins: Iterable[Pin]) -> str:
-    """Write the lock file, one pin per line so a change is a one-line diff; return its
-    digest."""
+def write(root: Path, pins: Iterable[Pin], keys: Mapping[str, str]) -> str:
+    """Write the lock file, one pin and one answer-key digest per line so a change is a
+    one-line diff; return the digest of both."""
     rows = [json.dumps(_row(pin), sort_keys=True) for pin in sorted(set(pins))]
-    digest = hashlib.sha256("\n".join(rows).encode("utf-8")).hexdigest()
+    key_rows = [f"{name} {value}" for name, value in sorted(keys.items())]
+    digest = hashlib.sha256("\n".join(rows + key_rows).encode("utf-8")).hexdigest()
     body = ",\n  ".join(rows)
-    note = "Written by ibench lock. Do not edit; change the pins at their source."
-    text = f'{{\n "note": "{note}",\n "digest": "{digest}",\n "pins": [\n  {body}\n ]\n}}\n'
-    (root / LOCK_FILE).write_text(text, encoding="utf-8")
+    note = "Written by ibench lock (keys: ibench lock --keys). Do not edit."
+    text = f'{{\n "note": "{note}",\n "digest": "{digest}",\n "pins": [\n  {body}\n ]'
+    if keys:
+        entries = ",\n  ".join(f"{json.dumps(n)}: {json.dumps(v)}" for n, v in sorted(keys.items()))
+        text += f',\n "keys": {{\n  {entries}\n }}'
+    (root / LOCK_FILE).write_text(text + "\n}\n", encoding="utf-8")
     return digest
-
-
-def digest(root: Path) -> str:
-    """The committed lock file's digest: it changes whenever any pin does."""
-    path = root / LOCK_FILE
-    return str(json.loads(path.read_text(encoding="utf-8"))["digest"]) if path.is_file() else ""
 
 
 def stale(root: Path, pins: Iterable[Pin]) -> list[str]:

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from insidia_bench.catalog.models import Source
 from insidia_bench.keys.base import KeyStore
+from insidia_bench.provenance import pinned_keys
 
 
 @dataclass(frozen=True)
@@ -23,7 +24,7 @@ class SuitePaths:
 
     @property
     def keys(self) -> KeyStore:
-        return KeyStore(self.cache / "keys")
+        return KeyStore(self.cache / "keys", pinned_keys(self.root))
 
     @property
     def views(self) -> Path:

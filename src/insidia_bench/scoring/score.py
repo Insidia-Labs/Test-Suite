@@ -8,8 +8,11 @@ from typing import cast
 from insidia_bench.enums import MatchKind, OutputFormat, RunStatus
 from insidia_bench.keys.base import AnswerKey, KeyStore, SealError
 from insidia_bench.keys.flags import flag_found
+from insidia_bench.provenance import lock_digest, suite_commit
 from insidia_bench.records import (
     SCORE_FILE,
+    SCORE_HISTORY,
+    SCORE_SCHEMA,
     Cost,
     RunRecord,
     Score,
@@ -159,8 +162,32 @@ def score_run(run_dir: Path, store: KeyStore, root: Path | None = None) -> Score
                 "reason": str(exc),
             }
     score["cost"] = _cost(run_dir)
-    (run_dir / SCORE_FILE).write_text(json.dumps(score, indent=1), encoding="utf-8")
+    score["scored_with"] = {
+        "suite_commit": suite_commit(root),
+        "suite_lock": lock_digest(root),
+        "schema": SCORE_SCHEMA,
+    }
+    _write_score(run_dir, score)
     return score
+
+
+def _write_score(run_dir: Path, score: Score) -> None:
+    """Write score.json. An earlier score whose numbers differ moves to score-history/
+    first, so rescoring with newer code never silently replaces what a run scored."""
+    path = run_dir / SCORE_FILE
+    if path.exists():
+        old = json.loads(path.read_text(encoding="utf-8"))
+        if _numbers_changed(old, json.loads(json.dumps(score))):
+            history = run_dir / SCORE_HISTORY
+            history.mkdir(exist_ok=True)
+            path.replace(history / f"{len(list(history.glob('*.json'))) + 1:03d}.json")
+    path.write_text(json.dumps(score, indent=1), encoding="utf-8")
+
+
+def _numbers_changed(old: Mapping[str, object], new: Mapping[str, object]) -> bool:
+    """Whether a field of the old score changed or went. Fields a newer format adds, and
+    who scored it, don't count."""
+    return any(new.get(name) != value for name, value in old.items() if name != "scored_with")
 
 
 def _cost(run_dir: Path) -> Cost | None:

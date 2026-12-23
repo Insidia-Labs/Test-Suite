@@ -23,7 +23,7 @@ from insidia_bench.catalog.models import (
 )
 from insidia_bench.enums import Contamination, InstallKind, Integration, Level, Mode, OutputFormat
 from insidia_bench.paths import SuitePaths
-from insidia_bench.run import live, pipeline
+from insidia_bench.run import key_pins, live, pipeline
 from insidia_bench.run.docker_ops import ComposeProject, DockerError
 from insidia_bench.setup.fetch import FetchError
 
@@ -106,6 +106,30 @@ def test_whitebox_run_end_to_end(suite: SuitePaths) -> None:
     record = json.loads((run_dir / "run.json").read_text())
     assert record["status"] == "ok" and record["source_commit"] == "c" * 40
     assert not (suite.views / run_dir.name).exists()  # view removed after the run
+
+
+def test_lock_keys_pins_the_key_a_run_would_seal(
+    suite: SuitePaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _castle_target()
+    built, skipped = key_pins.digests([target], suite)
+    assert built == {} and skipped == ["castle [sast]: source not fetched"]
+    suite.source_dir(target.source).mkdir(parents=True)
+    monkeypatch.setattr(key_pins, "fetch", pipeline.fetch)  # the fixture's fetched copy
+    built, skipped = key_pins.digests([target], suite)
+    tool = _tool(suite.root, Mode.SAST, SAST_TOOL, "{source_dir}")
+    score = pipeline.run(pipeline.RunRequest(tool, target, Mode.SAST), suite)
+    assert skipped == [] and built == {score["key_name"]: score["key_digest"]}
+
+
+def test_run_json_records_the_suite_it_ran_from(suite: SuitePaths) -> None:
+    write(suite.root, "suite.lock.json", json.dumps({"digest": "d" * 64, "pins": []}))
+    tool = _tool(suite.root, Mode.SAST, SAST_TOOL, "{source_dir}")
+    score = pipeline.run(pipeline.RunRequest(tool, _castle_target(), Mode.SAST), suite)
+    record = json.loads((suite.results / str(score["run_id"]) / "run.json").read_text())
+    assert record["schema"] == 2 and record["suite_lock"] == "d" * 64
+    assert record["suite_commit"] == ""  # a temporary suite is no git checkout
+    assert score["scored_with"]["suite_lock"] == "d" * 64
 
 
 def test_crashing_tool_is_recorded_not_scored(suite: SuitePaths) -> None:

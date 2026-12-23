@@ -9,7 +9,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from insidia_bench import FREEZE_DATE, __version__
+from insidia_bench import FREEZE_DATE, __version__, provenance
 from insidia_bench.catalog import docs
 from insidia_bench.catalog.load import Catalog, load_catalog
 from insidia_bench.catalog.models import CatalogError, ToolSpec
@@ -30,7 +30,7 @@ from insidia_bench.paths import SuitePaths
 from insidia_bench.records import Score
 from insidia_bench.report import scorecard
 from insidia_bench.report.runs import load_scores, markdown
-from insidia_bench.run import adapter_check, live, profile_runner
+from insidia_bench.run import adapter_check, key_pins, live, profile_runner
 from insidia_bench.run.docker_ops import DockerError, docker_available
 from insidia_bench.run.isolation import IsolationError
 from insidia_bench.run.pipeline import RunError, RunRequest
@@ -172,7 +172,7 @@ def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
     if skipped:
         print(f"skipped (no {tool.id} adapter for the mode): {', '.join(skipped)}")
     items = profile_runner.expand(plan, profile.repeat)
-    stamp = {"tool_version": tool.version, "suite_lock": suite_lock.digest(paths.root)}
+    stamp = {"tool_version": tool.version, "suite_lock": provenance.lock_digest(paths.root)}
     ledger = profile_runner.Ledger(paths.results / f"profile-{profile.id}-{args.tool}.jsonl", stamp)
     todo = profile_runner.pending(items, ledger, args.resume)
     print(
@@ -386,7 +386,8 @@ def cmd_model(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
 
 
 def cmd_lock(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    """Write the lock file, check it is up to date (--check), or check every pin upstream."""
+    """Write the lock file (and re-pin the answer keys the fetched sources build, with
+    --keys), check it is up to date (--check), or check every pin upstream (--online)."""
     pins = suite_lock.collect(catalog, paths.root)
     if args.online:
         problems = suite_lock.check_online(pins)
@@ -403,8 +404,16 @@ def cmd_lock(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> i
         state = "out of date: run ibench lock" if changes else "up to date"
         print(f"{suite_lock.LOCK_FILE} is {state}")
         return 1 if changes else 0
-    digest = suite_lock.write(paths.root, pins)
-    print(f"{suite_lock.LOCK_FILE}: {len(pins)} pins, digest {digest[:16]}")
+    keys = provenance.pinned_keys(paths.root)
+    if args.keys:
+        built, skipped = key_pins.digests(catalog.targets.values(), paths)
+        for line in skipped:
+            print(f"not rebuilt (any old pin stays): {line}")
+        keys = {**keys, **built}
+    digest = suite_lock.write(paths.root, pins, keys)
+    print(
+        f"{suite_lock.LOCK_FILE}: {len(pins)} pins, {len(keys)} answer keys, digest {digest[:16]}"
+    )
     return 0
 
 
@@ -440,6 +449,9 @@ def _catalog_commands(sub: Subcommands) -> None:
     lk_mode = lk.add_mutually_exclusive_group()
     lk_mode.add_argument("--check", action="store_true", help="fail if the lock file is stale")
     lk_mode.add_argument("--online", action="store_true", help="check every pin still resolves")
+    lk_mode.add_argument(
+        "--keys", action="store_true", help="also pin the answer keys the fetched sources build"
+    )
     sub.add_parser("doctor", help="check docker and plugins")
     dc = sub.add_parser("docs", help="write the catalog's facts into README.md and docs/")
     dc.add_argument("--check", action="store_true", help="fail if they are out of date")
