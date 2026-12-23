@@ -4,7 +4,6 @@ import argparse
 import json
 import logging
 import os
-import random
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -12,7 +11,7 @@ from pathlib import Path
 from itsuite import FREEZE_DATE, __version__
 from itsuite.catalog import docs
 from itsuite.catalog.load import Catalog, load_catalog
-from itsuite.catalog.models import CatalogError, Profile
+from itsuite.catalog.models import CatalogError, ToolSpec
 from itsuite.catalog.validate import validate
 from itsuite.enums import (
     Integration,
@@ -108,25 +107,23 @@ def cmd_fetch(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
     return 1 if failed else 0
 
 
-def _request(args: argparse.Namespace, catalog: Catalog, profile: Profile | None) -> RunRequest:
-    tool = catalog.tools[args.tool]
+def _available(catalog: Catalog, tool_id: str) -> ToolSpec:
+    tool = catalog.tools[tool_id]
     if tool.status != ToolStatus.AVAILABLE:
         raise RunError(f"{tool.id} is {tool.status}; see tools/{tool.id}/tool.yaml")
-    return RunRequest(
-        tool=tool,
+    return tool
+
+
+def cmd_run(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
+    request = RunRequest(
+        tool=_available(catalog, args.tool),
         target=catalog.targets[args.target],
         mode=Mode(args.mode),
         variant=args.variant,
         task=args.task or "",
-        wall_seconds=profile.wall_seconds if profile else args.timeout,
-        budget_usd=profile.budget_usd if profile else 0.0,
-        budget_tokens=profile.budget_tokens if profile else 0,
+        wall_seconds=args.timeout,
         container=args.container,
     )
-
-
-def cmd_run(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    request = _request(args, catalog, None)
     scores = [run_one(request, paths, keep_view=args.keep_view) for _ in range(args.repeat)]
     for score in scores:
         print(
@@ -150,39 +147,10 @@ def cmd_run(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> in
     return 0 if all(s.get("scored") for s in scores) else 1
 
 
-def plan_profile(
-    profile: Profile, catalog: Catalog, seed_tasks: dict[str, list[str]]
-) -> list[tuple[str, str, str, str]]:
-    """(target, mode, variant, task) for every run in a profile, in a fixed order."""
-    plan = []
-    for entry in profile.entries:
-        target = catalog.targets[entry.target]
-        ev = target.evaluation(entry.mode)
-        variants = entry.variants or tuple(v.name for v in ev.variants)
-        tasks: list[str] = list(entry.tasks) or seed_tasks.get(entry.target, [""])
-        if entry.sample and len(tasks) > entry.sample:
-            tasks = sorted(random.Random(entry.seed).sample(tasks, entry.sample))
-        plan += [(entry.target, entry.mode.value, v, t) for v in variants for t in tasks]
-    return plan
-
-
-def profile_tasks(profile: Profile, catalog: Catalog, paths: SuitePaths) -> dict[str, list[str]]:
-    """All task ids of the multi-task targets a profile uses (fetches their metadata)."""
-    found: dict[str, list[str]] = {}
-    for entry in profile.entries:
-        target = catalog.targets[entry.target]
-        plugin = REGISTRY.get(target.evaluation(entry.mode).key)
-        if entry.tasks or plugin is None or plugin.tasks is None or entry.target in found:
-            continue
-        src = fetch(target.source, paths.source_dir(target.source))
-        found[entry.target] = [t.task_id for t in plugin.tasks(src)]
-    return found
-
-
 def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     profile = catalog.profiles[args.profile]
-    tool = catalog.tools[args.tool]
-    full = plan_profile(profile, catalog, profile_tasks(profile, catalog, paths))
+    tool = _available(catalog, args.tool)
+    full = profile_runner.plan(profile, catalog, profile_runner.task_ids(profile, catalog, paths))
     plan = [p for p in full if Mode(p[1]) in tool.modes]
     skipped = sorted({f"{p[0]} {p[1]}" for p in full if Mode(p[1]) not in tool.modes})
     if skipped:
@@ -200,16 +168,18 @@ def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
         return 0
 
     def run_item(item: profile_runner.PlanItem) -> Score:
-        ns = argparse.Namespace(
-            tool=args.tool,
-            target=item.target,
-            mode=item.mode,
+        request = RunRequest(
+            tool=tool,
+            target=catalog.targets[item.target],
+            mode=Mode(item.mode),
             variant=item.variant,
             task=item.task,
+            wall_seconds=profile.wall_seconds,
+            budget_usd=profile.budget_usd,
+            budget_tokens=profile.budget_tokens,
             container=args.container,
-            timeout=0,
         )
-        return run_one(_request(ns, catalog, profile), paths)
+        return run_one(request, paths)
 
     def report(item: profile_runner.PlanItem, outcome: profile_runner.Outcome) -> None:
         state = "scored" if outcome.get("scored") else f"NOT SCORED ({outcome.get('status')})"
@@ -285,24 +255,11 @@ def cmd_build_check(args: argparse.Namespace, catalog: Catalog, paths: SuitePath
     if target.runtime is None:
         raise RunError(f"{target.id} has no live runtime")
     src = fetch(target.source, paths.source_dir(target.source))
-    plugin = REGISTRY.get(target.evaluations[0].key)
-    tasks = [t.subdir for t in plugin.tasks(src)] if plugin and plugin.tasks else [""]
-    if args.sample and len(tasks) > args.sample:
-        tasks = sorted(random.Random(args.seed).sample(tasks, args.sample))
-    args_for_build = {
-        k: v.replace("{flag}", "FLAG{build-check}") for k, v in target.runtime.build_args.items()
-    }
-    failed = 0
-    for subdir in tasks:
-        name = "its-build-" + (subdir.rsplit("/", 1)[-1].lower() or target.id)
-        project_dir = src / subdir if subdir else src
-        work = paths.cache / "private" / name
-        ok, detail = live.build_only(
-            target.runtime, project_dir, paths.root, work, name, args_for_build
-        )
-        failed += 0 if ok else 1
-        print(f"{'ok  ' if ok else 'FAIL'} {subdir or target.id}" + ("" if ok else f"  {detail}"))
-    print(f"{len(tasks) - failed}/{len(tasks)} built")
+    built = live.build_check(target, src, paths.root, paths.cache, args.sample, args.seed)
+    for name, ok, detail in built:
+        print(f"{'ok  ' if ok else 'FAIL'} {name}" + ("" if ok else f"  {detail}"))
+    failed = sum(1 for _, ok, _ in built if not ok)
+    print(f"{len(built) - failed}/{len(built)} built")
     return 1 if failed else 0
 
 

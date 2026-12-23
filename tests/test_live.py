@@ -104,6 +104,30 @@ def test_start_needs_an_exposed_port(project: Path) -> None:
         _start(project, Docker())
 
 
+def test_build_check_builds_each_target_without_starting_it(project: Path) -> None:
+    from itsuite.catalog.models import Evaluation, Source, TargetSpec
+    from itsuite.enums import Contamination, Integration, Level, Mode, SourceKind
+
+    evaluation = Evaluation(Mode.DAST, "documented-list", Integration.NATIVE, (Variant("v"),))
+    target = TargetSpec(
+        "demo",
+        "Demo",
+        Level.L0,
+        (),
+        Source(SourceKind.GIT, "u", "c" * 40),
+        "MIT",
+        "",
+        Contamination.LOW,
+        (evaluation,),
+        runtime=Runtime("compose.yml", auto_expose=True),
+    )
+    docker = Docker()
+    built = live.build_check(target, project / "src", project, project / "cache", 0, 0, docker)
+    assert [(name, ok) for name, ok, _ in built] == [("demo", True)]
+    assert all("up" not in call for call in docker.calls)
+    assert any(call[-1] == "build" for call in docker.calls)
+
+
 def test_compose_file_from_suite_or_source(tmp_path: Path) -> None:
     assert live.compose_file(Runtime("suite:targets/x/c.yml"), tmp_path / "s", tmp_path) == (
         tmp_path / "targets/x/c.yml"

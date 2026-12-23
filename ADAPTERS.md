@@ -45,8 +45,10 @@ The same values are also set as environment variables (`ITS_TARGET_URL`,
 `ITS_OUT_DIR`, ...), along with the run's budget: `ITS_WALL_SECONDS`,
 `ITS_BUDGET_USD` and `ITS_BUDGET_TOKENS`. Every other host variable is dropped,
 except `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `USER` and the ones the
-manifest lists in `env_passthrough`. In container mode (`--container`) these are
-passed by name (`docker run -e NAME`), the adapter folder is at `/its/adapter`,
+manifest lists in `env_passthrough`. A tool installed as a Docker image gets that
+pinned image in `ITS_TOOL_IMAGE`, so its adapter doesn't repeat the digest. In
+container mode (`--container`) these are passed by name (`docker run -e NAME`), the
+adapter folder is at `/its/adapter`,
 `common.sh` is at `/its/common.sh`, and a live target is reached through its
 gateway on the edge network.
 

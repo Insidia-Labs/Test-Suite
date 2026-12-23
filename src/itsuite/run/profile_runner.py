@@ -9,16 +9,22 @@ again. Runs that raise before the tool starts are recorded too, with the reason.
 import fcntl
 import json
 import logging
+import random
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
 
+from itsuite.catalog.load import Catalog
+from itsuite.catalog.models import Profile
 from itsuite.enums import RunStatus
+from itsuite.keys import REGISTRY
+from itsuite.paths import SuitePaths
 from itsuite.records import Score
+from itsuite.setup.fetch import fetch
 
 
 @dataclass(frozen=True)
@@ -32,6 +38,35 @@ class PlanItem:
     @property
     def item_id(self) -> str:
         return f"{self.target}|{self.mode}|{self.variant}|{self.task}|{self.repeat}"
+
+
+def plan(
+    profile: Profile, catalog: Catalog, seed_tasks: Mapping[str, list[str]]
+) -> list[tuple[str, str, str, str]]:
+    """(target, mode, variant, task) for every run in a profile, in a fixed order."""
+    plan = []
+    for entry in profile.entries:
+        target = catalog.targets[entry.target]
+        ev = target.evaluation(entry.mode)
+        variants = entry.variants or tuple(v.name for v in ev.variants)
+        tasks: list[str] = list(entry.tasks) or seed_tasks.get(entry.target, [""])
+        if entry.sample and len(tasks) > entry.sample:
+            tasks = sorted(random.Random(entry.seed).sample(tasks, entry.sample))
+        plan += [(entry.target, entry.mode.value, v, t) for v in variants for t in tasks]
+    return plan
+
+
+def task_ids(profile: Profile, catalog: Catalog, paths: SuitePaths) -> dict[str, list[str]]:
+    """All task ids of the multi-task targets a profile uses (fetches their metadata)."""
+    found: dict[str, list[str]] = {}
+    for entry in profile.entries:
+        target = catalog.targets[entry.target]
+        plugin = REGISTRY.get(target.evaluation(entry.mode).key)
+        if entry.tasks or plugin is None or plugin.tasks is None or entry.target in found:
+            continue
+        src = fetch(target.source, paths.source_dir(target.source))
+        found[entry.target] = [t.task_id for t in plugin.tasks(src)]
+    return found
 
 
 def expand(plan: Sequence[tuple[str, str, str, str]], repeats: int) -> list[PlanItem]:

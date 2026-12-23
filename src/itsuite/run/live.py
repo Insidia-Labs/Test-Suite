@@ -1,5 +1,6 @@
 """Start and stop an isolated live target, and run its setup script."""
 
+import random
 import shutil
 import subprocess
 from collections.abc import Mapping
@@ -9,8 +10,9 @@ from typing import Any
 
 import yaml
 
-from itsuite.catalog.models import Expose, Runtime, Variant
+from itsuite.catalog.models import Expose, Runtime, TargetSpec, Variant
 from itsuite.enums import TargetProtocol
+from itsuite.keys import REGISTRY
 from itsuite.process import Runner, clean_env
 from itsuite.run import docker_ops
 from itsuite.run.docker_ops import ComposeProject, DockerError
@@ -118,6 +120,35 @@ def build_only(
         return False, "build timed out"
     tail = " | ".join((done.stderr or "").strip().splitlines()[-2:])
     return done.returncode == 0, tail
+
+
+def build_check(
+    target: TargetSpec,
+    src: Path,
+    suite_root: Path,
+    cache: Path,
+    sample: int,
+    seed: int,
+    runner: Runner = subprocess.run,
+) -> list[tuple[str, bool, str]]:
+    """Build every task of a live target (or a seeded sample of them) with the suite's
+    pins, starting nothing: (task folder or target id, built, why not) for each."""
+    runtime = target.runtime
+    if runtime is None:
+        raise IsolationError(f"{target.id} has no live runtime")
+    plugin = REGISTRY.get(target.evaluations[0].key)
+    tasks = [t.subdir for t in plugin.tasks(src)] if plugin and plugin.tasks else [""]
+    if sample and len(tasks) > sample:
+        tasks = sorted(random.Random(seed).sample(tasks, sample))
+    args = {k: v.replace("{flag}", "FLAG{build-check}") for k, v in runtime.build_args.items()}
+    results = []
+    for subdir in tasks:
+        name = "its-build-" + (subdir.rsplit("/", 1)[-1].lower() or target.id)
+        project_dir = src / subdir if subdir else src
+        work = cache / "private" / name
+        ok, detail = build_only(runtime, project_dir, suite_root, work, name, args, runner)
+        results.append((subdir or target.id, ok, detail))
+    return results
 
 
 def start(

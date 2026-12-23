@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from itsuite.catalog.models import ToolSpec
-from itsuite.enums import Mode, OutputFormat, RunStatus
+from itsuite.enums import InstallKind, Mode, OutputFormat, RunStatus
 from itsuite.process import clean_env, execute, final_status, render_command
 from itsuite.scoring.findings import FindingsError, load_findings
 from itsuite.setup.tools import bin_dir
@@ -32,6 +32,8 @@ def tool_env(tool: ToolSpec, cache: Path, extra: dict[str, str]) -> dict[str, st
     """The adapter's environment: scrubbed, with the suite's tools first on PATH."""
     env = clean_env(tool.env_passthrough, extra)
     env["PATH"] = str(bin_dir(cache)) + os.pathsep + env.get("PATH", "")
+    if tool.install is not None and tool.install.kind == InstallKind.DOCKER:
+        env["ITS_TOOL_IMAGE"] = tool.install.image  # the one place its digest is pinned
     return env
 
 

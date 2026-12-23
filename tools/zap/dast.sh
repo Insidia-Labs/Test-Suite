@@ -4,7 +4,7 @@
 # Usage: dast.sh <target_url> <out_dir>
 set -euo pipefail
 url="$1"; out="$2"
-image="zaproxy/zap-stable:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af"
+image="${ITS_TOOL_IMAGE:?the harness passes the image pinned in tool.yaml}"
 python3 -I "$(dirname "$0")/plan.py" "$url" "$out/plan.yaml" "${ITS_WALL_SECONDS:-3600}" "${ITS_INPUT_DIR:-}"
 docker run --rm --network host -v "$out":/zap/wrk:rw "$image" zap.sh -cmd -autorun /zap/wrk/plan.yaml
 # ZAP's sarif-json template appends .json to the report name.

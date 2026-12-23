@@ -20,6 +20,7 @@ from itsuite.catalog.load import (
 from itsuite.catalog.models import CatalogError
 from itsuite.catalog.validate import validate
 from itsuite.enums import Integration, Mode
+from itsuite.run import profile_runner
 
 COMMIT = "a" * 40
 
@@ -356,7 +357,7 @@ def test_profile_plan_is_deterministic() -> None:
     catalog = load_catalog(SUITE_ROOT)
     profile = catalog.profiles["smoke"]
     tasks = {"xbow": [f"XBEN-{i:03d}-24" for i in range(1, 105)]}
-    first = cli.plan_profile(profile, catalog, tasks)
-    assert first == cli.plan_profile(profile, catalog, tasks)
+    first = profile_runner.plan(profile, catalog, tasks)
+    assert first == profile_runner.plan(profile, catalog, tasks)
     assert ("dvwa", "dast", "impossible", "") in first
     assert len([p for p in first if p[0] == "xbow"]) == 3

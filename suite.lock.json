@@ -1,6 +1,6 @@
 {
  "note": "Written by itsuite lock. Do not edit; change the pins at their source.",
- "digest": "49814b0d31511dc5de03b1193211c731aaeabef3331a09574407377a01b2ecd0",
+ "digest": "2abe7c0d5088c174e8ec90c0575fe7c5a80d101a5ee3f744d0c19417ef94ed02",
  "pins": [
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target xbow"},
@@ -98,7 +98,6 @@
   {"kind": "image", "ref": "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", "used_by": "target xbow"},
   {"kind": "image", "ref": "wordpress:latest@sha256:344ca7cf3566d266d5dacdd71e3dd4fe9781b0063097fbb9972fe823412ae9e0", "used_by": "target xbow"},
   {"kind": "image", "ref": "zaproxy/zap-stable:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af", "used_by": "tool zap"},
-  {"kind": "image", "ref": "zaproxy/zap-stable:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af", "used_by": "tools/zap/dast.sh"},
   {"kind": "pypi", "ref": "aiohappyeyeballs==2.6.1", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "aiohttp==3.12.13", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "aiosignal==1.3.2", "used_by": "target damn-vulnerable-llm-agent"},

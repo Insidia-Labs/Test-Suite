@@ -186,6 +186,13 @@ def test_check_adapter_ok_and_failures(tmp_path: Path) -> None:
     assert bad.status == "unreadable-output"
 
 
+def test_a_docker_tool_gets_its_pinned_image(tmp_path: Path) -> None:
+    image = "zap@sha256:" + "0" * 64
+    env = adapter_check.tool_env(_tool(Install("docker", image=image)), tmp_path, {})
+    assert env["ITS_TOOL_IMAGE"] == image
+    assert "ITS_TOOL_IMAGE" not in adapter_check.tool_env(_tool(Install("pip")), tmp_path, {})
+
+
 def test_tool_env_puts_suite_tools_first(tmp_path: Path) -> None:
     env = adapter_check.tool_env(_tool(Install("pip")), tmp_path, {"ITS_X": "1"})
     assert env["PATH"].startswith(str(tmp_path / "tools" / "bin")) and env["ITS_X"] == "1"
