@@ -10,11 +10,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from itsuite.catalog.models import ToolSpec
 from itsuite.enums import Mode, OutputFormat, RunStatus
-from itsuite.findings import FindingsError, load_findings
-from itsuite.models import ToolSpec
-from itsuite.runner import clean_env, execute, final_status, render_command
-from itsuite.tools import bin_dir
+from itsuite.process import clean_env, execute, final_status, render_command
+from itsuite.scoring.findings import FindingsError, load_findings
+from itsuite.setup.tools import bin_dir
 
 SCORED_FORMATS = (OutputFormat.SARIF, OutputFormat.TRUFFLEHOG, OutputFormat.NUCLEI)
 

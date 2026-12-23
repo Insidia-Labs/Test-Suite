@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
+from itsuite.catalog.models import Variant
 from itsuite.keys.base import KeyContext
-from itsuite.models import Variant
 
 SUITE_ROOT = Path(__file__).resolve().parents[1]
 

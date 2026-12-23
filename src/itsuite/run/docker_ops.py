@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from itsuite.isolation import PROBE_IMAGE
-from itsuite.runner import Runner
+from itsuite.process import Runner
+from itsuite.setup.images import PROBE_IMAGE
 
 UP_TIMEOUT = 1800
 PROBE_URLS = ("https://1.1.1.1", "https://example.com")
@@ -178,3 +178,11 @@ def wait_http(url: str, timeout: float = 300.0, interval: float = 2.0) -> bool:
         except urllib.error.URLError, OSError:
             time.sleep(interval)
     return False
+
+
+def docker_available() -> bool:
+    try:
+        done = subprocess.run(["docker", "info"], capture_output=True, timeout=30, check=False)
+    except FileNotFoundError, subprocess.TimeoutExpired:
+        return False
+    return done.returncode == 0

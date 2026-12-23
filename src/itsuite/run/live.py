@@ -9,10 +9,12 @@ from typing import Any
 
 import yaml
 
-from itsuite import apt_pin, docker_ops
-from itsuite.docker_ops import ComposeProject, DockerError
+from itsuite.catalog.models import Expose, Runtime, Variant
 from itsuite.enums import TargetProtocol
-from itsuite.isolation import (
+from itsuite.process import Runner, clean_env
+from itsuite.run import docker_ops
+from itsuite.run.docker_ops import ComposeProject, DockerError
+from itsuite.run.isolation import (
     EDGE_NETWORK,
     IsolationError,
     auto_exposes,
@@ -21,8 +23,7 @@ from itsuite.isolation import (
     target_networks,
     with_model_gateway,
 )
-from itsuite.models import Expose, Runtime, Variant
-from itsuite.runner import Runner, clean_env
+from itsuite.setup import apt_pin
 
 SETUP_TIMEOUT = 600
 
@@ -42,14 +43,6 @@ def compose_file(runtime: Runtime, project_dir: Path, suite_root: Path) -> Path:
     if runtime.compose.startswith("suite:"):
         return suite_root / runtime.compose.removeprefix("suite:")
     return project_dir / runtime.compose
-
-
-def base_images(runtime: Runtime, suite_root: Path) -> dict[str, str]:
-    if not runtime.base_images:
-        return {}
-    path = suite_root / runtime.base_images.removeprefix("suite:")
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return {str(k): str(v) for k, v in (data.get("images") or {}).items()}
 
 
 def _exposes(runtime: Runtime, spec: Mapping[str, object]) -> tuple[Expose, ...]:
@@ -95,7 +88,7 @@ def load_spec(runtime: Runtime, project_dir: Path, suite_root: Path) -> dict[str
             else ()
         )
         spec = apt_pin.with_build_pins(
-            spec, project_dir, runtime.apt_snapshot, base_images(runtime, suite_root), pins
+            spec, project_dir, runtime.apt_snapshot, apt_pin.base_images(runtime, suite_root), pins
         )
     return dict(spec)
 

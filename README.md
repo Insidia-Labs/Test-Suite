@@ -87,7 +87,10 @@ tools/<id>/        everything about one tool: tool.yaml (version, modes, adapter
 tools/common.sh    helpers every adapter sources
 models/            the pinned model LLM-backed targets run on
 profiles/          smoke, standard, full
-src/itsuite/       the harness
+src/itsuite/       the harness: catalog/ (loading and checking manifests), keys/ (answer
+                   keys), setup/ (checkouts, tools, images, the model, the lock file),
+                   run/ (views, live targets, isolation, the run pipeline), scoring/,
+                   report/, and cli.py
 scripts/           maintenance (re-checking the CWE table against MITRE)
 tests/             unit, property and adapter tests (offline), and opt-in real runs
 docs/              operations, results, and the target list

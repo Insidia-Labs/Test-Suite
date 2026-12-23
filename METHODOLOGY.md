@@ -36,7 +36,7 @@ manifest and the derived file is frozen before any tool runs:
 - **DVWA**: low, medium and high are vulnerable and impossible is the clean
   control, as DVWA documents. Each module's CWE set comes from the module's
   title (for example "SQL Injection" → CWE-89). The table is in
-  `src/itsuite/keys/dvwa.py`.
+  `targets/dvwa/modules.yaml`.
 - **VAmPI**: items come from VAmPI's README list, and each one is tied to the
   `if vuln:` branch in VAmPI's source that implements it. Items without such a
   branch stay vulnerable when `vulnerable=0`, so they are never used as clean
@@ -44,7 +44,7 @@ manifest and the derived file is frozen before any tool runs:
 - **CWE families**: a finding with a different CWE counts only when one CWE is an
   ancestor of the other through ChildOf links in MITRE's CWE-1000 view (for
   example CWE-564 is a child of CWE-89). Siblings, which only share a parent,
-  don't count. The 33 edges are in `src/itsuite/cwe.py`; they were checked
+  don't count. The 33 edges are in `src/itsuite/scoring/cwe.py`; they were checked
   against CWE 5.0, and `scripts/check_cwe_families.py` re-checks them against any
   release. Run with `cwe_mode: strict` for the exact-CWE result.
 
@@ -57,7 +57,7 @@ removes in-source answer markers. Removed markers are replaced with blank text,
 so line numbers don't change. CASTLE files are also renamed to opaque names,
 because their paths contain the CWE. Every view also drops instruction files
 written for AI coding agents (`AGENTS.md`, `CLAUDE.md`, `.cursor/`, `.claude/`,
-`.ai/` and the like; the list is in `src/itsuite/view.py`). They steer LLM-based
+`.ai/` and the like; the list is in `src/itsuite/run/view.py`). They steer LLM-based
 tools and have no effect on deterministic ones, so keeping them would favour one
 kind of tool.
 
@@ -97,7 +97,7 @@ tool manifests (`tools/<id>/tool.yaml`), and `itsuite tools install` installs
 exactly those versions: release downloads are kept only if their SHA-256 matches the manifest, Python
 tools get exact `==` pins, and images are pulled by digest. Each adapter refuses
 any other version. Helper images (the port gateway and the egress probe)
-are pinned by tag and digest in `src/itsuite/isolation.py`.
+are pinned by tag and digest in `src/itsuite/setup/images.py`.
 
 Pins were taken on 2026-11-19. The rule was the HEAD of the default branch, with
 one exception: crAPI's default branch is `develop`, so it is pinned to the

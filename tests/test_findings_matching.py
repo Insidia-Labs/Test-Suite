@@ -7,9 +7,15 @@ import pytest
 
 from conftest import result, sarif, write
 from itsuite.enums import OutputFormat
-from itsuite.findings import Finding, FindingsError, load_findings, parse_sarif, parse_trufflehog
 from itsuite.keys.base import AnswerKey, Case, Location
-from itsuite.matching import (
+from itsuite.scoring.findings import (
+    Finding,
+    FindingsError,
+    load_findings,
+    parse_sarif,
+    parse_trufflehog,
+)
+from itsuite.scoring.matching import (
     MatchParams,
     match_findings,
     normalize_path,
@@ -166,7 +172,7 @@ def test_sarif_skips_passes_and_suppressed_results(tmp_path: Path) -> None:
 
 
 def test_sarif_malformed_and_incomplete(tmp_path: Path) -> None:
-    from itsuite.findings import sarif_incomplete
+    from itsuite.scoring.findings import sarif_incomplete
 
     bad = json.dumps({"runs": [{"tool": "not-a-dict", "results": [{"ruleId": "x"}]}]})
     with pytest.raises(FindingsError, match="malformed"):
@@ -214,7 +220,7 @@ def test_finding_goes_to_the_nearest_case() -> None:
 
 
 def test_bare_file_names_and_unresolved_paths() -> None:
-    from itsuite.matching import unresolved_path
+    from itsuite.scoring.matching import unresolved_path
 
     assert not same_file("src/main/A.java", "A.java")
     assert same_file("src/main/A.java", "main/A.java")

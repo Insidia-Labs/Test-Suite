@@ -14,10 +14,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from itsuite.catalog import Catalog
+from itsuite.catalog.load import Catalog
 from itsuite.enums import Contamination, Mode, ScoreGrouping
-from itsuite.metrics import Confusion, wilson
 from itsuite.records import Score
+from itsuite.scoring.metrics import Confusion, wilson
 
 
 @dataclass

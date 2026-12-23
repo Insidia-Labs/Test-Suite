@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from itsuite.metrics import wilson
+from itsuite.scoring.metrics import wilson
 
 
 class UpstreamImportError(ValueError):

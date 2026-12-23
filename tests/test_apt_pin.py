@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from conftest import write
-from itsuite import apt_pin
+from itsuite.setup import apt_pin
 
 TS = "20261119T000000Z"
 BASES = {"debian:bullseye-slim": "sha256:" + "a" * 64, "nginx:latest": "sha256:" + "b" * 64}

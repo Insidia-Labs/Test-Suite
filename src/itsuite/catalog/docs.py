@@ -8,9 +8,9 @@ of date, the same way ``itsuite lock --check`` does for pins.
 from collections import Counter
 from pathlib import Path
 
-from itsuite.catalog import Catalog
+from itsuite.catalog.load import Catalog
+from itsuite.catalog.models import TargetSpec
 from itsuite.enums import Integration, ToolStatus
-from itsuite.models import TargetSpec
 
 README = "README.md"
 TARGETS = "docs/TARGETS.md"

@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from itsuite.cwe import extract_cwes
 from itsuite.enums import OutputFormat
+from itsuite.scoring.cwe import extract_cwes
 
 
 class FindingsError(ValueError):

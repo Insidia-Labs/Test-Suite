@@ -7,10 +7,10 @@ catalog can't overstate what the suite actually scores.
 
 from pathlib import Path
 
-from itsuite.catalog import Catalog
+from itsuite.catalog.load import Catalog
+from itsuite.catalog.models import TargetSpec
 from itsuite.enums import Integration, Mode, ToolStatus
 from itsuite.keys import REGISTRY, UPSTREAM_KEYS
-from itsuite.models import TargetSpec
 
 LIVE_MODES = frozenset({Mode.DAST, Mode.CTF, Mode.EXPLOIT})
 

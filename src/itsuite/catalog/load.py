@@ -9,20 +9,7 @@ from typing import Any
 
 import yaml
 
-from itsuite.enums import (
-    Contamination,
-    CweMode,
-    InstallKind,
-    Integration,
-    Level,
-    Mode,
-    OutputFormat,
-    SourceKind,
-    TargetProtocol,
-    ToolStatus,
-    ViewRename,
-)
-from itsuite.models import (
+from itsuite.catalog.models import (
     CatalogError,
     Evaluation,
     Expose,
@@ -38,6 +25,19 @@ from itsuite.models import (
     ToolSpec,
     Variant,
     ViewSpec,
+)
+from itsuite.enums import (
+    Contamination,
+    CweMode,
+    InstallKind,
+    Integration,
+    Level,
+    Mode,
+    OutputFormat,
+    SourceKind,
+    TargetProtocol,
+    ToolStatus,
+    ViewRename,
 )
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")

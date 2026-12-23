@@ -5,16 +5,22 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
-from itsuite import adjudication
 from itsuite.enums import MatchKind, OutputFormat, RunStatus
-from itsuite.findings import Finding, FindingsError, load_findings, sarif_incomplete
 from itsuite.keys.base import AnswerKey, KeyStore, SealError
 from itsuite.keys.flags import flag_found
-from itsuite.matching import CaseOutcome, MatchParams, MatchResult, match_findings, unresolved_path
-from itsuite.metrics import by_category, mean_youden, total, wilson
-from itsuite.records import SCORE_FILE, Cost, RunRecord, Score, load_run, score_head
-from itsuite.runner import SCORABLE
-from itsuite.view import load_path_map
+from itsuite.records import SCORE_FILE, Cost, RunRecord, Score, load_path_map, load_run, score_head
+from itsuite.scoring import adjudication
+from itsuite.scoring.findings import Finding, FindingsError, load_findings, sarif_incomplete
+from itsuite.scoring.matching import (
+    CaseOutcome,
+    MatchParams,
+    MatchResult,
+    match_findings,
+    unresolved_path,
+)
+from itsuite.scoring.metrics import by_category, mean_youden, total, wilson
+
+SCORABLE = frozenset({RunStatus.OK})  # only these runs are scored
 
 
 def _interval(successes: int, trials: int) -> list[float] | None:

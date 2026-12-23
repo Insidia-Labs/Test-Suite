@@ -14,11 +14,19 @@ import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
+from itsuite.catalog.models import ToolSpec
 from itsuite.enums import InstallKind
-from itsuite.models import ToolSpec
-from itsuite.runner import Runner
-from itsuite.tools import ToolInstallError, bin_dir, commands
+from itsuite.process import Runner
+from itsuite.setup.tools import ToolInstallError, bin_dir, commands
 
+# The harness's own images, pinned by digest: the port gateway and the egress probe in
+# front of live targets, and the base of the tools image.
+GATEWAY_IMAGE = (
+    "alpine/socat:1.8.1.3@sha256:71131702f671a88b3808a70b7330f9679cd9b9933adcafadc191508edfe55bba"
+)
+PROBE_IMAGE = (
+    "curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93"
+)
 BASE_IMAGE = (
     "python:3.12-slim-bookworm"
     "@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df"

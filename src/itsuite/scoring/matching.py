@@ -16,10 +16,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
-from itsuite.cwe import compatible
 from itsuite.enums import CweMode, MatchKind
-from itsuite.findings import Finding
 from itsuite.keys.base import AnswerKey, Case, Location
+from itsuite.scoring.cwe import compatible
+from itsuite.scoring.findings import Finding
 
 WILDCARD = "*"
 

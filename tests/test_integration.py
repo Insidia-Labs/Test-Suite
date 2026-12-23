@@ -16,10 +16,12 @@ from pathlib import Path
 import pytest
 
 from conftest import SUITE_ROOT, write
-from itsuite.catalog import load_catalog
+from itsuite.catalog.load import load_catalog
+from itsuite.catalog.models import ToolMode, ToolSpec
 from itsuite.enums import Mode, OutputFormat
-from itsuite.models import ToolMode, ToolSpec
-from itsuite.orchestrate import RunRequest, SuitePaths, docker_available, run
+from itsuite.paths import SuitePaths
+from itsuite.run.docker_ops import docker_available
+from itsuite.run.pipeline import RunRequest, run
 
 pytestmark = pytest.mark.integration
 CATALOG = load_catalog(SUITE_ROOT)
@@ -92,5 +94,5 @@ def test_a_live_target_starts_isolated_answers_and_is_torn_down(
 
 
 def _project(run_dir: Path) -> str:
-    """The compose project name the harness gives a run's target (orchestrate._start_live)."""
+    """The compose project name the harness gives a run's target (pipeline._start_live)."""
     return "its-" + re.sub(r"[^a-z0-9]+", "-", run_dir.name.lower())[-40:].strip("-")

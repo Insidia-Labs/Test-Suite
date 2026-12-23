@@ -22,10 +22,10 @@ from typing import Any
 import yaml
 
 from itsuite.enums import MatchKind, Verdict
-from itsuite.findings import Finding
 from itsuite.keys.base import AnswerKey, Case, Location
-from itsuite.matching import MatchParams, match_findings
 from itsuite.records import Adjudicated, RunRecord, load_run
+from itsuite.scoring.findings import Finding
+from itsuite.scoring.matching import MatchParams, match_findings
 
 ANY_VARIANT = "*"
 

@@ -9,16 +9,16 @@ from typing import Any
 import pytest
 
 from conftest import SUITE_ROOT, write
-from itsuite import model_server
-from itsuite.catalog import load_catalog, parse_model
-from itsuite.isolation import (
+from itsuite.catalog.load import load_catalog, parse_model
+from itsuite.catalog.models import CatalogError, Expose
+from itsuite.run.isolation import (
     EDGE_NETWORK,
     MODEL_SERVICE,
     isolate,
     target_networks,
     with_model_gateway,
 )
-from itsuite.models import CatalogError, Expose
+from itsuite.setup import model_server
 
 SPEC = load_catalog(SUITE_ROOT).models["qwen3.5-0.8b"]
 

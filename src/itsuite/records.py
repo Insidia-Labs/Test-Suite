@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 from itsuite.enums import Contamination, CweMode, Level, Mode, OutputFormat, RunStatus
-from itsuite.metrics import Rates
+from itsuite.scoring.metrics import Rates
 
 RUN_FILE = "run.json"
 SCORE_FILE = "score.json"
@@ -145,3 +145,16 @@ def score_head(run: RunRecord) -> Score:
         "key_name": run.key_name,
         "key_digest": run.key_digest,
     }
+
+
+def save_path_map(path_map: Mapping[str, str], path: Path) -> None:
+    """The view -> source path map a run's view used; only renamed entries."""
+    changed = {view: source for view, source in path_map.items() if view != source}
+    path.write_text(json.dumps(changed, indent=1, sort_keys=True), encoding="utf-8")
+
+
+def load_path_map(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {str(k): str(v) for k, v in data.items()}

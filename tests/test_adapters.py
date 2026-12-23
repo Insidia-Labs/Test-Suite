@@ -16,7 +16,7 @@ from types import ModuleType
 import pytest
 
 from conftest import SUITE_ROOT, write
-from itsuite.catalog import load_catalog
+from itsuite.catalog.load import load_catalog
 from itsuite.enums import Mode
 
 CATALOG = load_catalog(SUITE_ROOT)

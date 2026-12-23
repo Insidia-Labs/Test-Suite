@@ -10,9 +10,10 @@ from typing import Any
 import pytest
 
 from conftest import write
-from itsuite.fetch import FetchError, extract, fetch, fetch_archive, fetch_git, safe_member
-from itsuite.models import Source, ViewSpec
-from itsuite.view import build_view, load_path_map, matches_any, save_path_map, transform_text
+from itsuite.catalog.models import Source, ViewSpec
+from itsuite.records import load_path_map, save_path_map
+from itsuite.run.view import build_view, matches_any, transform_text
+from itsuite.setup.fetch import FetchError, extract, fetch, fetch_archive, fetch_git, safe_member
 
 
 def test_view_excludes_answers_and_keeps_line_numbers(tmp_path: Path) -> None:
@@ -49,7 +50,7 @@ def test_view_include_opaque_rename_and_path_map(tmp_path: Path) -> None:
         and original == "dataset/125/CASTLE-125-1.c"
     )
     assert (tmp_path / "view" / name).read_text() == "\ncode\n"
-    save_path_map(result, tmp_path / "map.json")
+    save_path_map(result.path_map, tmp_path / "map.json")
     assert load_path_map(tmp_path / "map.json") == {name: original}
     assert load_path_map(tmp_path / "missing.json") == {}
 
@@ -185,7 +186,7 @@ def test_view_drops_ai_agent_instruction_files(tmp_path: Path) -> None:
 
 
 def test_opaque_names_are_stable_with_a_salt(tmp_path: Path) -> None:
-    from itsuite.view import view_salt
+    from itsuite.run.view import view_salt
 
     src = tmp_path / "src"
     write(src, "dataset/overflow_bad.c", "x")

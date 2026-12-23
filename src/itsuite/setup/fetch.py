@@ -11,10 +11,10 @@ from collections.abc import Callable, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from itsuite.catalog.models import Source
 from itsuite.enums import SourceKind
-from itsuite.locks import file_lock
-from itsuite.models import Source
-from itsuite.runner import Runner
+from itsuite.file_lock import file_lock
+from itsuite.process import Runner
 
 GIT_TIMEOUT = 1800
 _SAFE_GIT = ("-c", "protocol.file.allow=never", "-c", "core.hooksPath=/dev/null")

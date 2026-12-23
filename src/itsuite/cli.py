@@ -9,22 +9,11 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from itsuite import (
-    FREEZE_DATE,
-    __version__,
-    adapter_check,
-    adjudication,
-    docs,
-    images,
-    live,
-    lock,
-    model_server,
-    profile_runner,
-    scorecard,
-    tools,
-)
-from itsuite import prepare as prepare_step
-from itsuite.catalog import Catalog, load_catalog
+from itsuite import FREEZE_DATE, __version__
+from itsuite.catalog import docs
+from itsuite.catalog.load import Catalog, load_catalog
+from itsuite.catalog.models import CatalogError, Profile
+from itsuite.catalog.validate import validate
 from itsuite.enums import (
     Integration,
     Level,
@@ -35,17 +24,21 @@ from itsuite.enums import (
     ToolStatus,
     Verdict,
 )
-from itsuite.fetch import FetchError, fetch
 from itsuite.keys import REGISTRY
 from itsuite.keys.base import KeyBuildError, SealError
-from itsuite.models import CatalogError, Profile
-from itsuite.orchestrate import RunError, RunRequest, SuitePaths, docker_available
-from itsuite.orchestrate import run as run_one
+from itsuite.paths import SuitePaths
 from itsuite.records import Score
-from itsuite.report import load_scores, markdown
-from itsuite.scoring import score_run
-from itsuite.upstream import import_agentdojo, import_jsonl, summarize
-from itsuite.validate import validate
+from itsuite.report import scorecard
+from itsuite.report.runs import load_scores, markdown
+from itsuite.run import adapter_check, live, profile_runner
+from itsuite.run.docker_ops import docker_available
+from itsuite.run.pipeline import RunError, RunRequest
+from itsuite.run.pipeline import run as run_one
+from itsuite.scoring import adjudication
+from itsuite.scoring.score import score_run
+from itsuite.scoring.upstream import import_agentdojo, import_jsonl, summarize
+from itsuite.setup import images, model_server, suite_lock, target_setup, tools
+from itsuite.setup.fetch import FetchError, fetch
 
 
 def find_root(start: Path) -> Path:
@@ -278,8 +271,8 @@ def cmd_prepare(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
     src = fetch(target.source, paths.source_dir(target.source))
     print(f"running {target.id}'s setup step in {target.prepare.image.split('@')[0]} ...")
     try:
-        dest = prepare_step.run(target, src, paths.cache)
-    except prepare_step.PrepareError as exc:
+        dest = target_setup.run(target, src, paths.cache)
+    except target_setup.PrepareError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(f"prepared: {dest}")
@@ -416,23 +409,24 @@ def cmd_model(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
 
 def cmd_lock(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     """Write the lock file, check it is up to date (--check), or check every pin upstream."""
-    pins = lock.collect(catalog, paths.root)
+    pins = suite_lock.collect(catalog, paths.root)
     if args.online:
-        problems = lock.check_online(pins)
+        problems = suite_lock.check_online(pins)
         for problem in problems:
             pin = problem.pin
             print(f"{problem.status}: {pin.kind} {pin.ref} ({pin.used_by}): {problem.detail}")
         gone = sum(p.status == PinStatus.MISSING for p in problems)
         print(f"{len(pins)} pins checked: {gone} gone upstream, {len(problems) - gone} not checked")
         return 1 if problems else 0
-    changes = lock.stale(paths.root, pins)
+    changes = suite_lock.stale(paths.root, pins)
     for line in changes:
         print(line)
     if args.check:
-        print(f"{lock.LOCK_FILE} is {'out of date: run itsuite lock' if changes else 'up to date'}")
+        state = "out of date: run itsuite lock" if changes else "up to date"
+        print(f"{suite_lock.LOCK_FILE} is {state}")
         return 1 if changes else 0
-    digest = lock.write(paths.root, pins)
-    print(f"{lock.LOCK_FILE}: {len(pins)} pins, digest {digest[:16]}")
+    digest = suite_lock.write(paths.root, pins)
+    print(f"{suite_lock.LOCK_FILE}: {len(pins)} pins, digest {digest[:16]}")
     return 0
 
 

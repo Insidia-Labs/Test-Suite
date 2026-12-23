@@ -9,7 +9,6 @@ Symlinks are skipped so a target can't pull host files into the view.
 import fnmatch
 import hashlib
 import hmac
-import json
 import re
 import secrets
 import shutil
@@ -17,8 +16,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from itsuite.catalog.models import ViewSpec
 from itsuite.enums import ViewRename
-from itsuite.models import ViewSpec
 
 # Git metadata, plus instruction files written for AI coding agents. Those steer an
 # LLM-based tool (e.g. "this app is intentionally insecure, don't fix bugs") and do
@@ -131,15 +130,3 @@ def build_view(src: Path, dest: Path, spec: ViewSpec, salt: bytes = b"") -> View
         _copy_one(path, dest / name, spec)
         path_map[name] = rel
     return ViewResult(dest, path_map)
-
-
-def save_path_map(result: ViewResult, path: Path) -> None:
-    changed = {view: source for view, source in result.path_map.items() if view != source}
-    path.write_text(json.dumps(changed, indent=1, sort_keys=True), encoding="utf-8")
-
-
-def load_path_map(path: Path) -> dict[str, str]:
-    if not path.exists():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return {str(k): str(v) for k, v in data.items()}

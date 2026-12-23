@@ -15,10 +15,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from itsuite.catalog.models import Install, ToolSpec
 from itsuite.enums import InstallKind
-from itsuite.fetch import FetchError, download, extract
-from itsuite.models import Install, ToolSpec
-from itsuite.runner import Runner
+from itsuite.process import Runner
+from itsuite.setup.fetch import FetchError, download, extract
 
 PIP_PYTHON = "3.12"
 

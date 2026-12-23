@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 
 from conftest import run_json, write
-from itsuite import adjudication
 from itsuite.enums import MatchKind, Verdict
-from itsuite.findings import Finding
-from itsuite.matching import MatchParams
+from itsuite.scoring import adjudication
+from itsuite.scoring.findings import Finding
+from itsuite.scoring.matching import MatchParams
 
 
 def _run(root: Path, rows: list[dict[str, object]], variant: str = "low") -> Path:

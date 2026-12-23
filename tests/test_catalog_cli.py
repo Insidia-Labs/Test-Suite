@@ -8,7 +8,7 @@ import pytest
 
 from conftest import SUITE_ROOT, write
 from itsuite import cli
-from itsuite.catalog import (
+from itsuite.catalog.load import (
     load_catalog,
     parse_model,
     parse_profile,
@@ -17,9 +17,9 @@ from itsuite.catalog import (
     parse_tool,
     parse_view,
 )
+from itsuite.catalog.models import CatalogError
+from itsuite.catalog.validate import validate
 from itsuite.enums import Integration, Mode
-from itsuite.models import CatalogError
-from itsuite.validate import validate
 
 COMMIT = "a" * 40
 
@@ -281,7 +281,7 @@ def test_validate_build_pin_files_must_exist(tmp_path: Path) -> None:
 
 
 def test_runtime_protocol_is_http_or_tcp() -> None:
-    from itsuite.catalog import parse_runtime
+    from itsuite.catalog.load import parse_runtime
 
     assert parse_runtime({"compose": "c.yml"}, "x").protocol == "http"  # type: ignore[union-attr]
     tcp = parse_runtime({"compose": "c.yml", "protocol": "tcp"}, "x")

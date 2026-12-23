@@ -11,14 +11,9 @@ import copy
 from collections.abc import Mapping
 from typing import Any
 
-from itsuite.models import Expose
+from itsuite.catalog.models import Expose
+from itsuite.setup.images import GATEWAY_IMAGE
 
-GATEWAY_IMAGE = (
-    "alpine/socat:1.8.1.3@sha256:71131702f671a88b3808a70b7330f9679cd9b9933adcafadc191508edfe55bba"
-)
-PROBE_IMAGE = (
-    "curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93"
-)
 EDGE_NETWORK = "its-edge"
 _RISKY_CAPS = frozenset(
     {

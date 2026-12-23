@@ -23,11 +23,11 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from itsuite import apt_pin, images, isolation, live
-from itsuite.catalog import Catalog
+from itsuite.catalog.load import Catalog
+from itsuite.catalog.models import ModelSpec, TargetSpec, ToolSpec
 from itsuite.enums import InstallKind, PinKind, PinStatus, SourceKind
-from itsuite.models import ModelSpec, TargetSpec, ToolSpec
-from itsuite.runner import Runner
+from itsuite.process import Runner
+from itsuite.setup import apt_pin, images
 
 LOCK_FILE = "suite.lock.json"
 USER_AGENT = "itsuite-lock (pin check)"
@@ -51,8 +51,8 @@ class Problem:
 def collect(catalog: Catalog, root: Path) -> list[Pin]:
     """Every pin, sorted and without duplicates."""
     pins: set[Pin] = {
-        Pin(PinKind.IMAGE, isolation.GATEWAY_IMAGE, "harness gateway"),
-        Pin(PinKind.IMAGE, isolation.PROBE_IMAGE, "harness probes"),
+        Pin(PinKind.IMAGE, images.GATEWAY_IMAGE, "harness gateway"),
+        Pin(PinKind.IMAGE, images.PROBE_IMAGE, "harness probes"),
         Pin(PinKind.IMAGE, images.BASE_IMAGE, "harness tools image"),
     }
     for target in catalog.targets.values():
@@ -81,7 +81,7 @@ def _target_pins(target: TargetSpec, root: Path) -> list[Pin]:
         pins.append(Pin(PinKind.APT_SNAPSHOT, runtime.apt_snapshot, who))
     pins += [
         Pin(PinKind.IMAGE, f"{image}@{digest}", who)
-        for image, digest in live.base_images(runtime, root).items()
+        for image, digest in apt_pin.base_images(runtime, root).items()
     ]
     if runtime.pip_constraints:
         path = root / runtime.pip_constraints.removeprefix("suite:")

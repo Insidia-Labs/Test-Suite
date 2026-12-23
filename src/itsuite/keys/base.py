@@ -9,9 +9,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from itsuite.catalog.models import Source, Variant
 from itsuite.enums import MatchKind
-from itsuite.locks import file_lock
-from itsuite.models import Source, Variant
+from itsuite.file_lock import file_lock
 
 
 class KeyBuildError(RuntimeError):

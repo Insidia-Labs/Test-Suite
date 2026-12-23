@@ -8,20 +8,9 @@ from typing import Any
 
 import pytest
 
-from itsuite import docker_ops
+from itsuite.catalog.models import Expose
 from itsuite.enums import RunStatus
-from itsuite.isolation import (
-    EDGE_NETWORK,
-    GATEWAY_IMAGE,
-    IsolationError,
-    auto_exposes,
-    container_port,
-    isolate,
-    target_networks,
-    violations,
-)
-from itsuite.models import Expose
-from itsuite.runner import (
+from itsuite.process import (
     AdapterError,
     ExecResult,
     clean_env,
@@ -29,6 +18,17 @@ from itsuite.runner import (
     final_status,
     render_command,
 )
+from itsuite.run import docker_ops
+from itsuite.run.isolation import (
+    EDGE_NETWORK,
+    IsolationError,
+    auto_exposes,
+    container_port,
+    isolate,
+    target_networks,
+    violations,
+)
+from itsuite.setup.images import GATEWAY_IMAGE
 
 XBOW_LIKE = {
     "services": {

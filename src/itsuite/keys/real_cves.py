@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from itsuite.catalog.models import Source
 from itsuite.enums import MatchKind, SourceKind
 from itsuite.keys.base import (
     AnswerKey,
@@ -31,7 +32,6 @@ from itsuite.keys.base import (
     Location,
     Task,
 )
-from itsuite.models import Source
 
 _PATCHED = "patched"
 PATCHED_WINDOW = 10

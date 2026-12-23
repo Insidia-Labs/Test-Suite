@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from itsuite import images
-from itsuite.models import Install, ToolSpec
-from itsuite.tools import ToolInstallError
+from itsuite.catalog.models import Install, ToolSpec
+from itsuite.setup import images
+from itsuite.setup.tools import ToolInstallError
 
 
 def _tool(tool_id: str, install: Install | None) -> ToolSpec:

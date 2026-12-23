@@ -12,9 +12,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from itsuite.fetch import sha256_file
-from itsuite.models import Prepare, TargetSpec
-from itsuite.runner import Runner
+from itsuite.catalog.models import Prepare, TargetSpec
+from itsuite.process import Runner
+from itsuite.setup.fetch import sha256_file
 
 MARKER = ".itsuite-prepared.json"
 PREPARE_TIMEOUT = 6 * 3600

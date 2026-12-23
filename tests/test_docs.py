@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from conftest import SUITE_ROOT, write
-from itsuite import docs
-from itsuite.catalog import load_catalog
+from itsuite.catalog import docs
+from itsuite.catalog.load import load_catalog
 
 CATALOG = load_catalog(SUITE_ROOT)
 

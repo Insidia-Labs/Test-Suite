@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import TypedDict
 
-from itsuite.matching import CaseOutcome
+from itsuite.scoring.matching import CaseOutcome
 
 Z_95 = 1.959963984540054
 

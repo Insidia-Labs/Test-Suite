@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from itsuite import docker_ops, profile_runner
-from itsuite.locks import file_lock
+from itsuite.file_lock import file_lock
+from itsuite.run import docker_ops, profile_runner
 
 PLAN = [
     ("dvwa", "dast", "low", ""),
@@ -56,7 +56,7 @@ def test_a_harness_error_logs_its_traceback(
         raise RuntimeError("compose up failed")
 
     profile_runner.run(items, run_one, ledger)
-    record = next(r for r in caplog.records if r.name == "itsuite.profile_runner")
+    record = next(r for r in caplog.records if r.name == "itsuite.run.profile_runner")
     assert "dvwa|dast|low||1" in record.getMessage() and record.exc_info is not None
 
 

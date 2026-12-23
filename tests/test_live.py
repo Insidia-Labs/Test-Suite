@@ -10,10 +10,10 @@ import pytest
 import yaml
 
 from conftest import write
-from itsuite import docker_ops, live
-from itsuite.docker_ops import DockerError
-from itsuite.isolation import IsolationError
-from itsuite.models import Expose, Runtime, Variant
+from itsuite.catalog.models import Expose, Runtime, Variant
+from itsuite.run import docker_ops, live
+from itsuite.run.docker_ops import DockerError
+from itsuite.run.isolation import IsolationError
 
 
 class Docker:
@@ -132,7 +132,7 @@ def test_rewritten_copy_replaces_flags_and_leaves_the_original(tmp_path: Path) -
 
 
 def test_endpoints_list_every_exposed_port() -> None:
-    from itsuite.docker_ops import ComposeProject
+    from itsuite.run.docker_ops import ComposeProject
 
     exposes = (Expose("mcp", 9001), Expose("mcp", 9002))
     target = live.LiveTarget(

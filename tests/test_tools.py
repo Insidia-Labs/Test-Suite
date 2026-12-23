@@ -12,10 +12,11 @@ from typing import Any
 import pytest
 
 from conftest import write
-from itsuite import adapter_check, tools
-from itsuite.catalog import parse_install
+from itsuite.catalog.load import parse_install
+from itsuite.catalog.models import CatalogError, Install, ToolMode, ToolSpec
 from itsuite.enums import Mode, OutputFormat
-from itsuite.models import CatalogError, Install, ToolMode, ToolSpec
+from itsuite.run import adapter_check
+from itsuite.setup import tools
 
 
 class _Response(io.BytesIO):

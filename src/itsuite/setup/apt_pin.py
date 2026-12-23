@@ -26,6 +26,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import yaml
+
+from itsuite.catalog.models import Runtime
+
 SNAPSHOT_RE = re.compile(r"^\d{8}T\d{6}Z$")
 _FROM = re.compile(r"^\s*FROM\s", re.IGNORECASE)
 _FROM_IMAGE = re.compile(r"^(\s*FROM\s+(?:--platform=\S+\s+)?)(\S+)(.*)$", re.IGNORECASE)
@@ -171,3 +175,11 @@ def with_build_pins(
         # neither the snapshot step nor the target's own lines (RUN echo $FLAG) change.
         service["build"] = {**spec_build, "dockerfile_inline": pinned.replace("$", "$$")}
     return new
+
+
+def base_images(runtime: Runtime, suite_root: Path) -> dict[str, str]:
+    if not runtime.base_images:
+        return {}
+    path = suite_root / runtime.base_images.removeprefix("suite:")
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return {str(k): str(v) for k, v in (data.get("images") or {}).items()}

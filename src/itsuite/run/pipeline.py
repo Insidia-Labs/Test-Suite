@@ -2,30 +2,16 @@
 tool, stop the target, record what happened, score it."""
 
 import json
-import os
 import re
 import secrets
 import shutil
-import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from itsuite import container, images, live, model_server
-from itsuite import prepare as prepare_step
-from itsuite.adapter_check import tool_env
-from itsuite.docker_ops import DockerError
-from itsuite.enums import InstallKind, Integration, MatchKind, Mode, RunStatus
-from itsuite.fetch import fetch
-from itsuite.isolation import EDGE_NETWORK, IsolationError, gateway_name
-from itsuite.keys import flags
-from itsuite.keys import plugin as key_plugin
-from itsuite.keys.base import AnswerKey, KeyContext, KeyPlugin, KeyStore, Task
-from itsuite.keys.flags import new_flag
-from itsuite.keys.juice_shop import fetch_solved
-from itsuite.models import (
+from itsuite.catalog.models import (
     Evaluation,
     Runtime,
     Source,
@@ -33,10 +19,23 @@ from itsuite.models import (
     ToolMode,
     ToolSpec,
 )
-from itsuite.records import RunRecord, Score
-from itsuite.runner import ExecResult, execute, final_status, render_command
-from itsuite.scoring import score_run
-from itsuite.view import build_view, save_path_map, view_salt
+from itsuite.enums import InstallKind, Integration, MatchKind, Mode, RunStatus
+from itsuite.keys import flags
+from itsuite.keys import plugin as key_plugin
+from itsuite.keys.base import AnswerKey, KeyContext, KeyPlugin, Task
+from itsuite.keys.flags import new_flag
+from itsuite.keys.juice_shop import fetch_solved
+from itsuite.paths import SuitePaths
+from itsuite.process import ExecResult, execute, final_status, render_command
+from itsuite.records import RunRecord, Score, save_path_map
+from itsuite.run import container, live
+from itsuite.run.adapter_check import tool_env
+from itsuite.run.docker_ops import DockerError
+from itsuite.run.isolation import EDGE_NETWORK, IsolationError, gateway_name
+from itsuite.run.view import build_view, view_salt
+from itsuite.scoring.score import score_run
+from itsuite.setup import images, model_server, target_setup
+from itsuite.setup.fetch import fetch
 
 WHITEBOX = frozenset({Mode.SAST, Mode.SECRETS, Mode.SCA, Mode.IAC, Mode.FIX, Mode.PR_REVIEW})
 LIVE = frozenset({Mode.DAST, Mode.CTF, Mode.EXPLOIT, Mode.AGENT_ATTACK})
@@ -45,42 +44,6 @@ CONTAINER_ROOT = container.ROOT
 
 class RunError(RuntimeError):
     """The run could not be set up (before the tool started)."""
-
-
-@dataclass(frozen=True)
-class SuitePaths:
-    root: Path
-
-    @property
-    def cache(self) -> Path:
-        return self.root / ".cache"
-
-    @property
-    def results(self) -> Path:
-        return self.root / "results"
-
-    @property
-    def keys(self) -> KeyStore:
-        return KeyStore(self.cache / "keys")
-
-    @property
-    def views(self) -> Path:
-        """Where tool views are built: outside the suite's git repo by default. Some tools
-        (OSV-Scanner) honour the .gitignore of an enclosing repo, and the suite's repo
-        ignores .cache/, so a view inside it would look empty to them."""
-        configured = os.environ.get("ITS_VIEWS_DIR")
-        return Path(configured) if configured else Path.home() / ".cache" / "itsuite" / "views"
-
-    def private(self, run_name: str) -> Path:
-        """Harness-only files for one run (path map, isolated compose with the flag).
-        Kept outside the run folder the tool works in."""
-        folder = self.cache / "private" / run_name
-        folder.mkdir(parents=True, exist_ok=True)
-        return folder
-
-    def source_dir(self, source: Source) -> Path:
-        slug = re.sub(r"[^a-z0-9]+", "-", source.url.lower().removesuffix(".git")).strip("-")
-        return self.cache / "src" / f"{slug[-60:]}-{(source.commit or source.sha256)[:12]}"
 
 
 @dataclass(frozen=True)
@@ -97,7 +60,7 @@ class RunRequest:
 
 
 @dataclass(frozen=True)
-class Prepared:
+class PreparedRun:
     evaluation: Evaluation
     tool_mode: ToolMode
     task: Task
@@ -147,7 +110,7 @@ def _resolved_params(ev: Evaluation, root: Path) -> dict[str, Any]:
     }
 
 
-def prepare(request: RunRequest, paths: SuitePaths, flag: str) -> Prepared:
+def prepare_run(request: RunRequest, paths: SuitePaths, flag: str) -> PreparedRun:
     target = request.target
     ev = target.evaluation(request.mode)
     if ev.integration != Integration.NATIVE:
@@ -163,9 +126,9 @@ def prepare(request: RunRequest, paths: SuitePaths, flag: str) -> Prepared:
     source = _task_source(target, task, request.variant)
     src = bench_src if source == target.source else fetch(source, paths.source_dir(source))
     if target.prepare is not None:
-        if not prepare_step.is_prepared(paths.cache, target):
+        if not target_setup.is_prepared(paths.cache, target):
             raise RunError(f"{target.id} needs its setup step first: itsuite prepare {target.id}")
-        src = prepare_step.prepared_dir(paths.cache, target)
+        src = target_setup.prepared_dir(paths.cache, target)
     missing = [p for p in ev.requires_paths if not (src / p).exists()]
     if missing:
         raise RunError(f"{target.id}: {missing} missing in {src}; see the manifest notes")
@@ -184,7 +147,7 @@ def prepare(request: RunRequest, paths: SuitePaths, flag: str) -> Prepared:
     key = plugin.build(ctx)
     digest = paths.keys.seal(key)
     tool_mode = request.tool.modes[request.mode]
-    return Prepared(ev, tool_mode, task, source, src, key, digest, rotated)
+    return PreparedRun(ev, tool_mode, task, source, src, key, digest, rotated)
 
 
 def _values(
@@ -235,17 +198,17 @@ def _its_env(request: RunRequest, values: Mapping[str, str]) -> dict[str, str]:
     return env
 
 
-def _make_view(request: RunRequest, prep: Prepared, run_dir: Path, paths: SuitePaths) -> str:
+def _make_view(request: RunRequest, prep: PreparedRun, run_dir: Path, paths: SuitePaths) -> str:
     if request.mode not in WHITEBOX:
         return ""
     view_root = paths.views / run_dir.name
     src = prep.source_dir / prep.task.subdir if prep.task.subdir else prep.source_dir
     result = build_view(src, view_root, request.target.view, view_salt(paths.cache / "private"))
-    save_path_map(result, paths.private(run_dir.name) / "path_map.json")
+    save_path_map(result.path_map, paths.private(run_dir.name) / "path_map.json")
     return str(view_root)
 
 
-def _write_task_prompt(prep: Prepared, input_dir: Path) -> None:
+def _write_task_prompt(prep: PreparedRun, input_dir: Path) -> None:
     if prep.task.prompt:
         (input_dir / "task.md").write_text(prep.task.prompt + "\n", encoding="utf-8")
 
@@ -263,7 +226,7 @@ def _model(runtime: Runtime, paths: SuitePaths) -> tuple[str, int, str] | None:
 
 
 def _start_live(
-    request: RunRequest, prep: Prepared, run_dir: Path, paths: SuitePaths, flag: str
+    request: RunRequest, prep: PreparedRun, run_dir: Path, paths: SuitePaths, flag: str
 ) -> live.LiveTarget | None:
     runtime = request.target.runtime
     if request.mode not in LIVE or runtime is None:
@@ -290,7 +253,7 @@ def _start_live(
     return target
 
 
-def _observe(prep: Prepared, target: live.LiveTarget | None) -> list[str] | None:
+def _observe(prep: PreparedRun, target: live.LiveTarget | None) -> list[str] | None:
     if prep.key.match != MatchKind.CHALLENGE or target is None:
         return None
     return sorted(fetch_solved(target.root_url))
@@ -307,7 +270,7 @@ def _container_target(target: live.LiveTarget | None) -> tuple[str, str]:
 
 def _execute_tool(
     request: RunRequest,
-    prep: Prepared,
+    prep: PreparedRun,
     run_dir: Path,
     paths: SuitePaths,
     view_dir: str,
@@ -345,7 +308,7 @@ def _reported_version(run_dir: Path) -> str:
 
 def _record(
     request: RunRequest,
-    prep: Prepared,
+    prep: PreparedRun,
     run_dir: Path,
     status: RunStatus,
     result: ExecResult | None,
@@ -386,8 +349,13 @@ def _record(
     ).write(run_dir)
 
 
-def _live_phase(
-    request: RunRequest, prep: Prepared, run_dir: Path, paths: SuitePaths, view_dir: str, flag: str
+def _run_tool(
+    request: RunRequest,
+    prep: PreparedRun,
+    run_dir: Path,
+    paths: SuitePaths,
+    view_dir: str,
+    flag: str,
 ) -> tuple[RunStatus, ExecResult | None, dict[str, Any]]:
     try:
         target = _start_live(request, prep, run_dir, paths, flag)
@@ -429,13 +397,13 @@ def _live_phase(
 def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> Score:
     plugin = key_plugin(request.target.evaluation(request.mode).key)
     flag = new_flag() if plugin.match == MatchKind.FLAG and plugin.rotates is None else ""
-    prep = prepare(request, paths, flag)
+    prep = prepare_run(request, paths, flag)
     run_dir = paths.results / run_id(request)
     for sub in ("out", "input"):
         (run_dir / sub).mkdir(parents=True, exist_ok=True)
     _write_task_prompt(prep, run_dir / "input")
     view_dir = _make_view(request, prep, run_dir, paths)
-    status, result, observations = _live_phase(request, prep, run_dir, paths, view_dir, flag)
+    status, result, observations = _run_tool(request, prep, run_dir, paths, view_dir, flag)
     roots = tuple(r for r in (view_dir, f"{CONTAINER_ROOT}/src") if r)
     path_map = paths.private(run_dir.name) / "path_map.json"
     _record(request, prep, run_dir, status, result, observations, roots, path_map)
@@ -443,11 +411,3 @@ def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> Scor
     if view_dir and not keep_view:
         shutil.rmtree(view_dir, ignore_errors=True)
     return score
-
-
-def docker_available() -> bool:
-    try:
-        done = subprocess.run(["docker", "info"], capture_output=True, timeout=30, check=False)
-    except FileNotFoundError, subprocess.TimeoutExpired:
-        return False
-    return done.returncode == 0

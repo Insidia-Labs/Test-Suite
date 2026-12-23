@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from conftest import SUITE_ROOT, write
+from itsuite.catalog.models import Variant
 from itsuite.keys import (
     REGISTRY,
     castle,
@@ -31,7 +32,6 @@ from itsuite.keys.base import (
     key_from_dict,
     key_to_dict,
 )
-from itsuite.models import Variant
 
 Ctx = Callable[..., KeyContext]
 
