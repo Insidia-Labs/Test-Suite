@@ -81,6 +81,8 @@ class Outcome(TypedDict, total=False):
 
     item: str
     at: str
+    tool_version: str  # the stamp the run was made under: a different one reruns it
+    suite_lock: str
     run_id: str | None
     status: str | None
     scored: bool | None
@@ -88,10 +90,12 @@ class Outcome(TypedDict, total=False):
 
 
 class Ledger:
-    """Append-only JSON lines, safe to write from several threads and processes."""
+    """Append-only JSON lines, safe to write from several threads and processes. Every line
+    carries the stamp (the tool's version and the lock file's digest) it was run under."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, stamp: Mapping[str, str]) -> None:
         self.path = path
+        self.stamp = dict(stamp)
         self._lock = threading.Lock()
 
     def entries(self) -> dict[str, Outcome]:
@@ -110,6 +114,7 @@ class Ledger:
             {
                 "item": item.item_id,
                 "at": datetime.now(UTC).isoformat(timespec="seconds"),
+                **self.stamp,
                 **outcome,
             }
         )
@@ -122,7 +127,11 @@ class Ledger:
 def pending(items: Sequence[PlanItem], ledger: Ledger, resume: bool) -> list[PlanItem]:
     if not resume:
         return list(items)
-    done = {k for k, v in ledger.entries().items() if v.get("scored")}
+
+    def current(entry: Mapping[str, object]) -> bool:
+        return all(entry.get(name) == value for name, value in ledger.stamp.items())
+
+    done = {k for k, v in ledger.entries().items() if v.get("scored") and current(v)}
     return [item for item in items if item.item_id not in done]
 
 

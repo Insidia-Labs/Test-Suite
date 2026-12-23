@@ -162,6 +162,12 @@ def write(root: Path, pins: Iterable[Pin]) -> str:
     return digest
 
 
+def digest(root: Path) -> str:
+    """The committed lock file's digest: it changes whenever any pin does."""
+    path = root / LOCK_FILE
+    return str(json.loads(path.read_text(encoding="utf-8"))["digest"]) if path.is_file() else ""
+
+
 def stale(root: Path, pins: Iterable[Pin]) -> list[str]:
     """What differs between the lock file and the pins: added pins first, then removed."""
     path = root / LOCK_FILE

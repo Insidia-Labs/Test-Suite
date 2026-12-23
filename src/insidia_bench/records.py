@@ -49,6 +49,7 @@ class RunRecord:
     tool_version_reported: str
     finished_at: str
     error: str = ""  # why a run that failed failed, when the harness knows
+    parallel_jobs: int = 1  # runs sharing the machine with it: above 1, wall time isn't comparable
 
     def write(self, run_dir: Path) -> None:
         (run_dir / RUN_FILE).write_text(json.dumps(asdict(self), indent=1), encoding="utf-8")

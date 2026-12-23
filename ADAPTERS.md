@@ -46,11 +46,14 @@ The same values are also set as environment variables (`IBENCH_TARGET_URL`,
 `IBENCH_BUDGET_USD` and `IBENCH_BUDGET_TOKENS`. Every other host variable is dropped,
 except `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `USER` and the ones the
 manifest lists in `env_passthrough`. A tool installed as a Docker image gets that
-pinned image in `IBENCH_TOOL_IMAGE`, so its adapter doesn't repeat the digest. In
-container mode (`--container`) these are passed by name (`docker run -e NAME`), the
-adapter folder is at `/ibench/adapter`,
-`common.sh` is at `/ibench/common.sh`, and a live target is reached through its
-gateway on the edge network.
+pinned image in `IBENCH_TOOL_IMAGE`, so its adapter doesn't repeat the digest; against a
+live target it also gets `IBENCH_DOCKER_NETWORK`, the target's edge network, which its
+container joins (never the host's network), and `{target_url}` is the target's gateway
+on that network. Whenever the tool runs in a container, links the target's setup wrote
+into `{input_dir}` (such as the OpenAPI document in `auth.json`) point at the gateway
+too. In container mode (`--container`) these are passed by name (`docker run -e NAME`),
+the adapter folder is at `/ibench/adapter`, `common.sh` is at `/ibench/common.sh`, and a
+live target is reached through its gateway on the edge network.
 
 ## Installing the tool
 

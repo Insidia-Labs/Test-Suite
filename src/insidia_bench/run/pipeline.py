@@ -61,6 +61,7 @@ class RunRequest:
     budget_usd: float = 0.0
     budget_tokens: int = 0
     container: bool = False
+    parallel_jobs: int = 1
 
 
 @dataclass(frozen=True)
@@ -259,7 +260,7 @@ def _start_live(
         model=_model(runtime, paths),
     )
     if len(target.exposes) > 1:
-        listed = live.endpoints(target, request.container)
+        listed = live.endpoints(target, _in_docker(request))
         (run_dir / "input" / "endpoints.json").write_text(json.dumps(listed, indent=1))
     return target
 
@@ -268,6 +269,23 @@ def _observe(prep: PreparedRun, target: live.LiveTarget | None) -> list[str] | N
     if prep.key.match != MatchKind.CHALLENGE or target is None:
         return None
     return sorted(fetch_solved(target.root_url))
+
+
+def _in_docker(request: RunRequest) -> bool:
+    """Whether the tool runs inside a container: sealed, or a tool that starts its own."""
+    install = request.tool.install
+    return request.container or (install is not None and install.kind == InstallKind.DOCKER)
+
+
+def _point_inputs_at_gateway(input_dir: Path, target: live.LiveTarget) -> None:
+    """A container can't reach 127.0.0.1 on the host: in the files the target's setup wrote
+    (auth.json's OpenAPI link, for one), host addresses become the gateways' addresses."""
+    swaps = live.gateway_urls(target)
+    for path in input_dir.glob("*.json"):
+        text = path.read_text(encoding="utf-8")
+        for host, gateway in swaps.items():
+            text = text.replace(host, gateway)
+        path.write_text(text, encoding="utf-8")
 
 
 def _container_target(target: live.LiveTarget | None) -> tuple[str, str]:
@@ -287,12 +305,14 @@ def _execute_tool(
     view_dir: str,
     target: live.LiveTarget | None,
 ) -> ExecResult:
-    network, url = _container_target(target) if request.container else ("", "")
+    network, url = _container_target(target) if _in_docker(request) else ("", "")
     url = url or (target.base_url if target else "")
     values = _values(request, run_dir, view_dir, url, paths)
     command = render_command(prep.tool_mode.command, values)
     env = tool_env(request.tool, paths.cache, _its_env(request, values))
     if not request.container:
+        if target and network:  # a tool that starts its own container joins the target's
+            env["IBENCH_DOCKER_NETWORK"] = network
         return execute(command, run_dir / "out", env, request.wall_seconds, run_dir)
     names = tuple(
         sorted(n for n in env if n.startswith("IBENCH_") or n in request.tool.env_passthrough)
@@ -363,6 +383,7 @@ def _record(
         tool_version_reported=_reported_version(run_dir),
         finished_at=datetime.now(UTC).isoformat(timespec="seconds"),
         error=error,
+        parallel_jobs=request.parallel_jobs,
     ).write(run_dir)
 
 
@@ -389,6 +410,8 @@ def _run_tool(
             )
         ):
             return RunStatus.SETUP_ERROR, None, {}
+        if target and _in_docker(request):
+            _point_inputs_at_gateway(run_dir / "input", target)
         before = _observe(prep, target)
         result = _execute_tool(request, prep, run_dir, paths, view_dir, target)
         try:

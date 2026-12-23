@@ -23,8 +23,22 @@ def test_expand_and_ids() -> None:
     assert {i.repeat for i in items} == {1, 2}
 
 
+STAMP = {"tool_version": "1.0", "suite_lock": "abc"}
+
+
+def test_resume_reruns_what_an_older_tool_or_suite_scored(tmp_path: Path) -> None:
+    items = profile_runner.expand(PLAN, 1)
+    first = profile_runner.Ledger(tmp_path / "ledger.jsonl", STAMP)
+    profile_runner.run(items, lambda item: {"run_id": "r", "status": "ok", "scored": True}, first)
+    assert profile_runner.pending(items, first, resume=True) == []
+    upgraded = profile_runner.Ledger(tmp_path / "ledger.jsonl", {**STAMP, "tool_version": "2.0"})
+    assert profile_runner.pending(items, upgraded, resume=True) == items
+    repinned = profile_runner.Ledger(tmp_path / "ledger.jsonl", {**STAMP, "suite_lock": "def"})
+    assert profile_runner.pending(items, repinned, resume=True) == items
+
+
 def test_run_records_every_outcome_and_resume_skips_scored(tmp_path: Path) -> None:
-    ledger = profile_runner.Ledger(tmp_path / "ledger.jsonl")
+    ledger = profile_runner.Ledger(tmp_path / "ledger.jsonl", STAMP)
     items = profile_runner.expand(PLAN, 1)
 
     def run_one(item: profile_runner.PlanItem) -> Mapping[str, Any]:
@@ -43,13 +57,13 @@ def test_run_records_every_outcome_and_resume_skips_scored(tmp_path: Path) -> No
     left = profile_runner.pending(items, ledger, resume=True)
     assert [i.item_id for i in left] == ["dvwa|dast|impossible||1", "castle|sast|default||1"]
     assert profile_runner.pending(items, ledger, resume=False) == items
-    assert profile_runner.Ledger(tmp_path / "missing.jsonl").entries() == {}
+    assert profile_runner.Ledger(tmp_path / "missing.jsonl", STAMP).entries() == {}
 
 
 def test_a_harness_error_logs_its_traceback(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    ledger = profile_runner.Ledger(tmp_path / "ledger.jsonl")
+    ledger = profile_runner.Ledger(tmp_path / "ledger.jsonl", STAMP)
     items = profile_runner.expand([("dvwa", "dast", "low", "")], 1)
 
     def run_one(item: profile_runner.PlanItem) -> Mapping[str, Any]:

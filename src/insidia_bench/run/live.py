@@ -232,6 +232,18 @@ def rewritten_copy(src: Path, dest: Path, rewrite: Mapping[str, str]) -> Path:
     return dest
 
 
+def gateway_urls(target: LiveTarget) -> dict[str, str]:
+    """Each exposed port's host address (127.0.0.1:<port>) -> its gateway's address, which is
+    how a container on the edge network reaches the same service."""
+    return {
+        f"{target.scheme}://127.0.0.1:{target.host_ports[e]}": (
+            f"{target.scheme}://{gateway_name(e)}:{e.port}"
+        )
+        for e in target.exposes
+        if e in target.host_ports
+    }
+
+
 def endpoints(target: LiveTarget, container: bool) -> dict[str, str]:
     """Every exposed port's URL, for targets with more than one (one MCP server per port)."""
     scheme, path = target.scheme, target.base_path

@@ -65,6 +65,14 @@ XBOW_LIKE = {
         ({"devices": ["/dev/kvm"]}, "devices"),
         ({"extends": {"file": "x.yml", "service": "y"}}, "extends"),
         ({"volumes_from": ["container:abc"]}, "volumes_from"),
+        ({"build": "/srv/elsewhere"}, "build context outside the project"),
+        ({"build": {"context": "../.."}}, "build context outside the project"),
+        ({"build": {"context": "https://github.com/x/y.git"}}, "remote build context"),
+        ({"build": {"context": ".", "dockerfile": "/etc/Dockerfile"}}, "dockerfile outside"),
+        ({"env_file": ["../secrets.env"]}, "env_file outside the project"),
+        ({"env_file": "/root/.env"}, "env_file outside the project"),
+        ({"extra_hosts": ["host.docker.internal:host-gateway"]}, "extra_hosts"),
+        ({"dns": ["8.8.8.8"]}, "dns"),
     ],
 )
 def test_violations_refuse_escape_hatches(service: dict[str, Any], problem: str) -> None:
@@ -103,6 +111,22 @@ def test_network_mode_inside_the_project_is_allowed() -> None:
         "services": {"db": {}, "app": {"network_mode": "service:db"}, "x": {"network_mode": "none"}}
     }
     assert violations(spec) == []
+
+
+@pytest.mark.parametrize("kind", ["secrets", "configs"])
+def test_secrets_and_configs_must_stay_inside_the_project(kind: str) -> None:
+    inside = {"services": {}, kind: {"a": {"file": "./certs/a.pem"}}}
+    assert violations(inside) == []
+    for source in ("/etc/shadow", "../../.ssh/id_rsa", "~/.aws/credentials"):
+        found = violations({"services": {}, kind: {"a": {"file": source}}})
+        assert any(f"{kind} a" in v and "outside the project" in v for v in found), found
+    assert violations({"services": {}, kind: {"a": {"external": True}}})
+
+
+def test_plain_builds_and_env_files_stay_allowed() -> None:
+    service = {"build": {"context": "./app", "dockerfile": "Dockerfile"}, "env_file": ".env"}
+    assert violations({"services": {"s": service}}) == []
+    assert violations({"services": {"s": {"build": "."}}}) == []
 
 
 def test_isolate_makes_networks_internal_and_adds_gateway() -> None:

@@ -172,12 +172,16 @@ def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
     if skipped:
         print(f"skipped (no {tool.id} adapter for the mode): {', '.join(skipped)}")
     items = profile_runner.expand(plan, profile.repeat)
-    ledger = profile_runner.Ledger(paths.results / f"profile-{profile.id}-{args.tool}.jsonl")
+    stamp = {"tool_version": tool.version, "suite_lock": suite_lock.digest(paths.root)}
+    ledger = profile_runner.Ledger(paths.results / f"profile-{profile.id}-{args.tool}.jsonl", stamp)
     todo = profile_runner.pending(items, ledger, args.resume)
     print(
         f"{len(items)} runs planned ({len(plan)} x {profile.repeat} repeat(s), "
         f"{profile.wall_seconds}s each); {len(todo)} to run, {args.jobs} at a time"
     )
+    if args.jobs > 1:
+        print("note: parallel runs share this machine, so their wall times and timeouts")
+        print("      aren't comparable with runs made one at a time (recorded in run.json)")
     if args.dry_run:
         for item in todo:
             print(f"  {item.target} {item.mode} {item.variant} {item.task} #{item.repeat}")
@@ -194,6 +198,7 @@ def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
             budget_usd=profile.budget_usd,
             budget_tokens=profile.budget_tokens,
             container=args.container,
+            parallel_jobs=args.jobs,
         )
         return run_one(request, paths)
 

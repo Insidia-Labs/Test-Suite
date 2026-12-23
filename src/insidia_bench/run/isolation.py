@@ -64,6 +64,33 @@ def _bind_problem(source: str) -> str:
     return ""
 
 
+def _outside(path: str) -> bool:
+    """A path that leaves the project: absolute, home-relative, '..' or a variable."""
+    clean = path.replace("\\", "/")
+    return clean.startswith(("/", "~")) or "$" in clean or ".." in clean.split("/")
+
+
+def _build_problems(name: str, build: Any) -> list[str]:
+    """A build must come from the project itself: not from elsewhere on the host, and not
+    from a remote context that nothing pins."""
+    spec = (
+        {"context": build}
+        if isinstance(build, str)
+        else build
+        if isinstance(build, Mapping)
+        else {}
+    )
+    context = str(spec.get("context", "."))
+    problems = []
+    if "://" in context or context.startswith("git@"):
+        problems.append(f"{name}: remote build context {context}")
+    elif _outside(context):
+        problems.append(f"{name}: build context outside the project: {context}")
+    if _outside(str(spec.get("dockerfile", ""))):
+        problems.append(f"{name}: dockerfile outside the project: {spec['dockerfile']}")
+    return problems
+
+
 def _network_mode_problem(name: str, service: Mapping[str, Any], services: set[str]) -> str:
     mode = str(service.get("network_mode", ""))
     if not mode or mode == "none":
@@ -87,6 +114,17 @@ def _host_problems(name: str, service: Mapping[str, Any]) -> list[str]:
         problems.append(f"{name}: extends pulls in a file the suite doesn't check")
     if any(str(v).startswith("container:") for v in service.get("volumes_from") or ()):
         problems.append(f"{name}: volumes_from another container")
+    if service.get("extra_hosts"):
+        problems.append(f"{name}: extra_hosts can point a name at the host")
+    if service.get("dns") or service.get("dns_search"):
+        problems.append(f"{name}: dns settings")
+    env_files = service.get("env_file") or ()
+    for entry in [env_files] if isinstance(env_files, (str, Mapping)) else env_files:
+        path = str(entry.get("path", "")) if isinstance(entry, Mapping) else str(entry)
+        if _outside(path):
+            problems.append(f"{name}: env_file outside the project: {path}")
+    if "build" in service:
+        problems += _build_problems(name, service["build"])
     return problems
 
 
@@ -112,6 +150,13 @@ def _top_level_violations(spec: Mapping[str, Any]) -> list[str]:
     for name, network in (spec.get("networks") or {}).items():
         if isinstance(network, Mapping) and network.get("external"):
             problems.append(f"network {name}: external networks can't be made internal")
+    for kind in ("secrets", "configs"):
+        for name, item in (spec.get(kind) or {}).items():
+            item = item if isinstance(item, Mapping) else {}
+            if item.get("external"):
+                problems.append(f"{kind} {name}: external {kind} aren't allowed")
+            if _outside(str(item.get("file", ""))):
+                problems.append(f"{kind} {name}: file outside the project: {item['file']}")
     for name, volume in (spec.get("volumes") or {}).items():
         opts = (volume or {}).get("driver_opts") or {} if isinstance(volume, Mapping) else {}
         if isinstance(volume, Mapping) and (volume.get("external") or "device" in opts):

@@ -2,6 +2,7 @@
 
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ from conftest import write
 from insidia_bench.catalog.models import (
     Evaluation,
     Expose,
+    Install,
     Runtime,
     Source,
     TargetSpec,
@@ -19,7 +21,7 @@ from insidia_bench.catalog.models import (
     Variant,
     ViewSpec,
 )
-from insidia_bench.enums import Contamination, Integration, Level, Mode, OutputFormat
+from insidia_bench.enums import Contamination, InstallKind, Integration, Level, Mode, OutputFormat
 from insidia_bench.paths import SuitePaths
 from insidia_bench.run import live, pipeline
 from insidia_bench.run.docker_ops import ComposeProject, DockerError
@@ -251,6 +253,48 @@ def test_live_run_starts_sets_up_scores_and_stops(
     score = pipeline.run(request, suite)
     assert calls == ["start:{'vulnerable': '1'}", "setup", "stop"]
     assert score["scored"] and score["overall"]["tp"] == 2
+
+
+RECORDING_TOOL = """
+import json, os, pathlib, sys
+url, out = sys.argv[1], pathlib.Path(sys.argv[2])
+auth = pathlib.Path(os.environ["IBENCH_INPUT_DIR"], "auth.json").read_text()
+seen = {"url": url, "network": os.environ.get("IBENCH_DOCKER_NETWORK"), "auth": auth}
+(out / "seen.json").write_text(json.dumps(seen))
+(out / "results.sarif").write_text(json.dumps({"version": "2.1.0", "runs": []}))
+"""
+
+
+def test_a_tool_that_runs_its_own_container_reaches_the_target_by_its_gateway(
+    suite: SuitePaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def start(*args: Any, **kwargs: Any) -> live.LiveTarget:
+        project = ComposeProject("ibench-x", Path("c.yml"), Path("."))
+        exposes = (Expose("vampi", 5000),)
+        return live.LiveTarget(
+            project, "http://127.0.0.1:9/", "http://127.0.0.1:9", exposes, {exposes[0]: 9}, "/"
+        )
+
+    def setup(script: Path, base_url: str, variant: str, input_dir: Path) -> bool:
+        write(input_dir, "auth.json", json.dumps({"openapi_url": base_url + "openapi.json"}))
+        return True
+
+    monkeypatch.setattr(live, "start", start)
+    monkeypatch.setattr(live, "stop", lambda target: None)
+    monkeypatch.setattr(live, "run_setup", setup)
+    image = "zap@sha256:" + "0" * 64
+    tool = replace(
+        _tool(suite.root, Mode.DAST, RECORDING_TOOL, "{target_url}"),
+        install=Install(InstallKind.DOCKER, image=image),
+    )
+    request = pipeline.RunRequest(tool, _vampi_target(suite.root), Mode.DAST, "vulnerable")
+    score = pipeline.run(request, suite)
+    run_dir = suite.results / str(score["run_id"])
+    seen = json.loads((run_dir / "out" / "seen.json").read_text())
+    assert seen["url"] == "http://ibench-gateway-vampi-5000:5000/"
+    assert seen["network"] == "ibench-x_ibench-edge"
+    assert "http://ibench-gateway-vampi-5000:5000/openapi.json" in seen["auth"]
+    assert "127.0.0.1" not in seen["auth"]
 
 
 def test_live_target_failure_is_recorded(

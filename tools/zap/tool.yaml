@@ -8,8 +8,8 @@ modes:
     command: bash {adapter_dir}/dast.sh {target_url} {out_dir}
     output: sarif
 notes: >-
-  The adapter runs the pinned ZAP image itself (with host networking, to reach the
-  127.0.0.1 gateway), so ZAP runs in host mode only; --container doesn't apply.
+  The adapter runs the pinned ZAP image itself, on the target's edge network
+  (IBENCH_DOCKER_NETWORK), so ZAP runs in host mode only; --container doesn't apply.
 install:
   kind: docker
   image: zaproxy/zap-stable:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
