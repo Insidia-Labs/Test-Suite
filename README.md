@@ -1,4 +1,4 @@
-# Insidia Labs Test Suite
+# Insidia Bench
 
 A tool-agnostic suite for measuring security tools against public, intentionally
 vulnerable targets and benchmarks, from DVWA and Juice Shop up to CVE-Bench,
@@ -13,9 +13,9 @@ contract for plugging in a tool.
 
 ## Status
 
-<!-- status: written by `itsuite docs` from the catalog -->
+<!-- status: written by `ibench docs` from the catalog -->
 - **46 targets** in five levels (L0 smoke to L4 expert), every one pinned to a commit or an archive SHA-256. The full list is in [docs/TARGETS.md](docs/TARGETS.md).
-- **55 evaluations**: 14 `native` (this harness fetches, seals the key, runs and scores), 15 `bridge` (the benchmark's own grader; results are imported) and 26 `planned` (pinned and described, no scorer yet). `itsuite validate` refuses a `native` claim without an answer-key plugin behind it.
+- **55 evaluations**: 14 `native` (this harness fetches, seals the key, runs and scores), 15 `bridge` (the benchmark's own grader; results are imported) and 26 `planned` (pinned and described, no scorer yet). `ibench validate` refuses a `native` claim without an answer-key plugin behind it.
 - **14 tools**: Bandit, Gitleaks, Insidia Argus, Insidia Lynx, Nuclei, OSV-Scanner, OWASP ZAP, Semgrep CE, Trivy and TruffleHog have adapters; Insidia Taylon, NVIDIA garak, promptfoo and PyRIT are described but have no adapter yet.
 
 Native today: AI Goat (agent-attack), CASTLE Benchmark (sast), CWE-Bench-Java (sast), Damn Vulnerable LLM Agent (agent-attack), Damn Vulnerable MCP Server (agent-attack), Damn Vulnerable Web Application (dast), OpenSSF CVE Benchmark (sast), OWASP Benchmark (Java) (sast), OWASP Benchmark for Python (sast), OWASP Juice Shop (dast, sast), Samsung CredData (secrets), VAmPI (Vulnerable API) (dast) and XBOW validation benchmarks (ctf).
@@ -30,33 +30,33 @@ targets). The pinned tool downloads are for Linux x86-64.
 
 ```bash
 uv sync --extra dev
-uv run itsuite doctor
-uv run itsuite validate
-uv run itsuite list --level L0
-uv run itsuite tools install --all   # pinned versions, SHA-256 checked, into .cache/tools
-uv run itsuite tools list
+uv run ibench doctor
+uv run ibench validate
+uv run ibench list --level L0
+uv run ibench tools install --all   # pinned versions, SHA-256 checked, into .cache/tools
+uv run ibench tools list
 ```
 
 Check a tool's adapter once against a folder or URL, without scoring anything:
 
 ```bash
-uv run itsuite check-adapter --tool gitleaks --mode secrets --source /path/to/code
+uv run ibench check-adapter --tool gitleaks --mode secrets --source /path/to/code
 ```
 
 Run one tool against one target:
 
 ```bash
-uv run itsuite run --tool bandit --target owasp-benchmark-python --mode sast
-uv run itsuite run --tool nuclei --target dvwa --mode dast --variant low
-uv run itsuite run --tool nuclei --target dvwa --mode dast --variant impossible
+uv run ibench run --tool bandit --target owasp-benchmark-python --mode sast
+uv run ibench run --tool nuclei --target dvwa --mode dast --variant low
+uv run ibench run --tool nuclei --target dvwa --mode dast --variant impossible
 ```
 
 Run a profile (the same plan for every tool; samples use a fixed seed):
 
 ```bash
-uv run itsuite profile smoke --tool semgrep --dry-run
-uv run itsuite profile smoke --tool semgrep
-uv run itsuite report
+uv run ibench profile smoke --tool semgrep --dry-run
+uv run ibench profile smoke --tool semgrep
+uv run ibench report
 ```
 
 Each run writes `results/<run-id>/` with `run.json` (what ran, the pins, the
@@ -64,12 +64,12 @@ status), `score.json`, `adjudication.jsonl` (findings that matched no case, for 
 person to review), the tool's logs and its output.
 
 ```bash
-uv run itsuite scorecard                     # per-tool scorecard and comparison
-uv run itsuite adjudicate show <run-id>      # findings outside the answer key
-uv run itsuite adjudicate mark <run-id> 3 --verdict real --by <name> --note "..."
-uv run itsuite rescore --all                 # apply new decisions to every run
-uv run itsuite prepare creddata              # a target's own setup step, once
-uv run itsuite build-check xbow              # build every XBOW task with the pins
+uv run ibench scorecard                     # per-tool scorecard and comparison
+uv run ibench adjudicate show <run-id>      # findings outside the answer key
+uv run ibench adjudicate mark <run-id> 3 --verdict real --by <name> --note "..."
+uv run ibench rescore --all                 # apply new decisions to every run
+uv run ibench prepare creddata              # a target's own setup step, once
+uv run ibench build-check xbow              # build every XBOW task with the pins
 ```
 
 Sealed runs (the ones to publish), where things are kept, and the local model that
@@ -87,7 +87,7 @@ tools/<id>/        everything about one tool: tool.yaml (version, modes, adapter
 tools/common.sh    helpers every adapter sources
 models/            the pinned model LLM-backed targets run on
 profiles/          smoke, standard, full
-src/itsuite/       the harness: catalog/ (loading and checking manifests), keys/ (answer
+src/insidia_bench/       the harness: catalog/ (loading and checking manifests), keys/ (answer
                    keys), setup/ (checkouts, tools, images, the model, the lock file),
                    run/ (views, live targets, isolation, the run pipeline), scoring/,
                    report/, and cli.py
@@ -119,17 +119,17 @@ change. The status above and [docs/TARGETS.md](docs/TARGETS.md) are written from
 catalog the same way:
 
 ```bash
-uv run itsuite lock            # write suite.lock.json
-uv run itsuite lock --check    # fail if it is out of date (CI runs this)
-uv run itsuite lock --online   # ask upstream whether every pin still resolves
-uv run itsuite docs            # write the catalog's facts into the docs
-uv run itsuite docs --check    # fail if they are out of date (CI runs this)
+uv run ibench lock            # write suite.lock.json
+uv run ibench lock --check    # fail if it is out of date (CI runs this)
+uv run ibench lock --online   # ask upstream whether every pin still resolves
+uv run ibench docs            # write the catalog's facts into the docs
+uv run ibench docs --check    # fail if they are out of date (CI runs this)
 ```
 
 CI (`.github/workflows/ci.yml`) runs the checks above (except the real runs),
-`itsuite validate`, `itsuite lock --check`, `itsuite docs --check` and pip-audit on
+`ibench validate`, `ibench lock --check`, `ibench docs --check` and pip-audit on
 the locked dependencies, on Python 3.14, for every push and pull request. Started
-by hand from the Actions tab (Run workflow), it also runs `itsuite lock --online`,
+by hand from the Actions tab (Run workflow), it also runs `ibench lock --online`,
 checks the CWE families against MITRE's latest CWE release, and does the real runs.
 
 ## License

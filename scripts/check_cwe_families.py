@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from itsuite.scoring.cwe import CWE_CHILD_OF
+from insidia_bench.scoring.cwe import CWE_CHILD_OF
 
 
 def parents_by_cwe(archive: Path) -> dict[int, set[int]]:

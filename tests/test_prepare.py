@@ -8,10 +8,10 @@ from typing import Any
 import pytest
 
 from conftest import write
-from itsuite.catalog.load import parse_prepare
-from itsuite.catalog.models import CatalogError, Prepare, Source, TargetSpec
-from itsuite.enums import Contamination, Level
-from itsuite.setup import target_setup
+from insidia_bench.catalog.load import parse_prepare
+from insidia_bench.catalog.models import CatalogError, Prepare, Source, TargetSpec
+from insidia_bench.enums import Contamination, Level
+from insidia_bench.setup import target_setup
 
 IMAGE = "python:3.11@sha256:" + "0" * 64
 

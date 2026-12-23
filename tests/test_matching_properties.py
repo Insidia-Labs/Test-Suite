@@ -11,10 +11,10 @@ import random
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from itsuite.enums import CweMode, MatchKind
-from itsuite.keys.base import AnswerKey, Case, Location
-from itsuite.scoring.findings import Finding
-from itsuite.scoring.matching import MatchParams, MatchResult, match_findings
+from insidia_bench.enums import CweMode, MatchKind
+from insidia_bench.keys.base import AnswerKey, Case, Location
+from insidia_bench.scoring.findings import Finding
+from insidia_bench.scoring.matching import MatchParams, MatchResult, match_findings
 
 FILES = ("app/db.py", "app/web.py", "lib/util.py")
 CWES = (22, 79, 89, 564)  # 564 is a child of 89, so family mode relates them

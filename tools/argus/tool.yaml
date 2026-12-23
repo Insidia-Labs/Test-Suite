@@ -14,7 +14,7 @@ modes:
     command: bash {adapter_dir}/sast.sh {source_dir} {out_dir}
     output: sarif
 notes: >-
-  Runs the installed `insidia` CLI with policy L1. Set ITS_ARGUS_KIND (web, api, chat...)
+  Runs the installed `insidia` CLI with policy L1. Set IBENCH_ARGUS_KIND (web, api, chat...)
   to override the target kind Argus would guess from the URL.
 install:
   kind: pip

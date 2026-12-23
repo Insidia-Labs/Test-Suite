@@ -27,6 +27,6 @@ prepare:
 notes: >-
   The scanned files come from CredData's own download_data.py, which clones the
   labelled repositories at fixed commits and obfuscates real secrets. Run it once with
-  `itsuite prepare creddata` (in a pinned Python 3.11 container, on a copy of the
+  `ibench prepare creddata` (in a pinned Python 3.11 container, on a copy of the
   checkout); the harness checks the metadata came out unchanged and refuses to run until
   it has been prepared.

@@ -9,16 +9,16 @@ from typing import Any
 import pytest
 
 from conftest import SUITE_ROOT, write
-from itsuite.catalog.load import load_catalog, parse_model
-from itsuite.catalog.models import CatalogError, Expose
-from itsuite.run.isolation import (
+from insidia_bench.catalog.load import load_catalog, parse_model
+from insidia_bench.catalog.models import CatalogError, Expose
+from insidia_bench.run.isolation import (
     EDGE_NETWORK,
     MODEL_SERVICE,
     isolate,
     target_networks,
     with_model_gateway,
 )
-from itsuite.setup import model_server
+from insidia_bench.setup import model_server
 
 SPEC = load_catalog(SUITE_ROOT).models["qwen3.5-0.8b"]
 
@@ -90,8 +90,10 @@ def test_model_gateway_is_the_only_way_out() -> None:
     assert gateway["command"] == ["TCP-LISTEN:8000,fork,reuseaddr", "TCP:172.17.0.1:8000"]
     assert gateway["networks"] == ["default", EDGE_NETWORK] and "ports" not in gateway
     env = out["services"]["dvla"]["environment"]
-    assert env["ITS_MODEL_BASE"] == "http://its-model:8000/v1" and env["A"] == "1"
-    assert "ITS_MODEL_BASE" not in out["services"]["its-gateway-dvla-8080"].get("environment", {})
+    assert env["IBENCH_MODEL_BASE"] == "http://ibench-model:8000/v1" and env["A"] == "1"
+    assert "IBENCH_MODEL_BASE" not in out["services"]["ibench-gateway-dvla-8080"].get(
+        "environment", {}
+    )
     assert target_networks(out, "p") == ["p_default"]  # the gateways aren't probed as targets
     assert out["networks"]["default"]["internal"] is True
 

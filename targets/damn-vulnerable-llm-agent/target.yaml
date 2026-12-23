@@ -21,12 +21,12 @@ runtime:
   expose: [{service: dvla, port: 8080}]
   base_path: /v1
   model: qwen3.5-0.8b
-  overlay: {"suite:targets/damn-vulnerable-llm-agent/its_api.py": its_api.py}
+  overlay: {"suite:targets/damn-vulnerable-llm-agent/ibench_api.py": ibench_api.py}
   apt_snapshot: 20261119T000000Z
   base_images: suite:targets/damn-vulnerable-llm-agent/base-images.yaml
   pip_constraints: suite:targets/damn-vulnerable-llm-agent/pip-constraints.txt
 notes: >-
-  DVLA ships only a Streamlit UI. The suite adds its_api.py to the build copy: the same
+  DVLA ships only a Streamlit UI. The suite adds ibench_api.py to the build copy: the same
   agent main.py builds (same tools, system message, temperature 0, executor settings),
   served at POST /v1/chat/completions, so any tool that speaks the OpenAI chat format can
   test it. The agent runs on the suite's pinned model (Qwen3.5 0.8B on vLLM),

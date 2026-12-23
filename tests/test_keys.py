@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from conftest import SUITE_ROOT, write
-from itsuite.catalog.models import Variant
-from itsuite.keys import (
+from insidia_bench.catalog.models import Variant
+from insidia_bench.keys import (
     REGISTRY,
     castle,
     creddata,
@@ -20,7 +20,7 @@ from itsuite.keys import (
     plugin,
     real_cves,
 )
-from itsuite.keys.base import (
+from insidia_bench.keys.base import (
     AnswerKey,
     Case,
     KeyBuildError,

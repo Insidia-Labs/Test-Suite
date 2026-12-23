@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from conftest import write
-from itsuite.catalog.models import (
+from insidia_bench.catalog.models import (
     Evaluation,
     Expose,
     Runtime,
@@ -19,10 +19,10 @@ from itsuite.catalog.models import (
     Variant,
     ViewSpec,
 )
-from itsuite.enums import Contamination, Integration, Level, Mode, OutputFormat
-from itsuite.paths import SuitePaths
-from itsuite.run import live, pipeline
-from itsuite.run.docker_ops import ComposeProject, DockerError
+from insidia_bench.enums import Contamination, Integration, Level, Mode, OutputFormat
+from insidia_bench.paths import SuitePaths
+from insidia_bench.run import live, pipeline
+from insidia_bench.run.docker_ops import ComposeProject, DockerError
 
 CASTLE_FILE = "/*\nvulnerable: {v}\ncwe: 125\n*/\nint main() {{\n  x[5] = 1; // {{!LINE}}\n}}\n"
 
@@ -89,7 +89,7 @@ def suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SuitePaths:
     write(src, "dataset/125/CASTLE-125-2.c", CASTLE_FILE.format(v="false"))
     write(src, "README.md", "the answers are in the headers")
     monkeypatch.setattr(pipeline, "fetch", lambda source, dest: src)
-    monkeypatch.setenv("ITS_VIEWS_DIR", str(tmp_path / "views"))
+    monkeypatch.setenv("IBENCH_VIEWS_DIR", str(tmp_path / "views"))
     return SuitePaths(tmp_path / "suite")
 
 
@@ -185,7 +185,7 @@ def _vampi_target(root: Path) -> TargetSpec:
 def _fake_live(calls: list[str]) -> Any:
     def start(runtime: Runtime, variant: Variant, *args: Any, **kwargs: Any) -> live.LiveTarget:
         calls.append(f"start:{variant.env}")
-        project = ComposeProject("its-x", Path("c.yml"), Path("."))
+        project = ComposeProject("ibench-x", Path("c.yml"), Path("."))
         return live.LiveTarget(
             project,
             "http://127.0.0.1:9/",
@@ -226,24 +226,24 @@ def test_live_target_failure_is_recorded(
 
 
 def test_container_argv_mounts_env_and_network(suite: SuitePaths, tmp_path: Path) -> None:
-    from itsuite.run import container
+    from insidia_bench.run import container
 
     tool = ToolSpec("fake", "F", "1", "s", "MIT", {}, image="img@sha256:" + "0" * 64)
     request = pipeline.RunRequest(tool, _castle_target(), Mode.SAST, container=True)
     plan = pipeline._container_plan(
-        request, tmp_path, "/v", suite, "bridge", ("ITS_OUT_DIR", "KEY")
+        request, tmp_path, "/v", suite, "bridge", ("IBENCH_OUT_DIR", "KEY")
     )
     argv = container.argv(["scan"], plan)
     mounts = [argv[i + 1] for i, a in enumerate(argv) if a == "-v"]
     assert mounts == [
-        f"{tmp_path}/out:/its/out",
-        f"{tmp_path}/input:/its/input:ro",
-        f"{suite.root}/tools/fake:/its/adapter:ro",
-        f"{suite.root}/tools/common.sh:/its/common.sh:ro",
-        "/v:/its/src:ro",
+        f"{tmp_path}/out:/ibench/out",
+        f"{tmp_path}/input:/ibench/input:ro",
+        f"{suite.root}/tools/fake:/ibench/adapter:ro",
+        f"{suite.root}/tools/common.sh:/ibench/common.sh:ro",
+        "/v:/ibench/src:ro",
     ]
     envs = [argv[i + 1] for i, a in enumerate(argv) if a == "-e"]
-    assert envs == ["ITS_OUT_DIR", "KEY"]  # by name only: values never on the command line
+    assert envs == ["IBENCH_OUT_DIR", "KEY"]  # by name only: values never on the command line
     assert "--network" in argv and argv[argv.index("--network") + 1] == "bridge"
     assert "no-new-privileges" in argv and argv[-2:] == ["img@sha256:" + "0" * 64, "scan"]
     no_image = pipeline.RunRequest(
@@ -255,11 +255,11 @@ def test_container_argv_mounts_env_and_network(suite: SuitePaths, tmp_path: Path
     with pytest.raises(pipeline.RunError, match="no tools image"):
         pipeline._container_plan(no_image, tmp_path, "", suite, "bridge", ())
     (suite.cache / "tools").mkdir(parents=True)
-    (suite.cache / "tools" / "image.txt").write_text("itsuite-tools:abc\n")
+    (suite.cache / "tools" / "image.txt").write_text("insidia-bench-tools:abc\n")
     plan = pipeline._container_plan(no_image, tmp_path, "", suite, "bridge", ())
-    assert plan.image == "itsuite-tools:abc"  # falls back to the suite tools image
+    assert plan.image == "insidia-bench-tools:abc"  # falls back to the suite tools image
     assert "--user" in container.argv(["x"], plan)
-    from itsuite.catalog.models import Install
+    from insidia_bench.catalog.models import Install
 
     docker_tool = ToolSpec(
         "zap",
@@ -276,7 +276,7 @@ def test_container_argv_mounts_env_and_network(suite: SuitePaths, tmp_path: Path
 
 
 def test_container_reaches_live_target_only_through_the_gateway() -> None:
-    project = ComposeProject("its-p", Path("c.yml"), Path("."))
+    project = ComposeProject("ibench-p", Path("c.yml"), Path("."))
     target = live.LiveTarget(
         project,
         "http://127.0.0.1:9/",
@@ -286,7 +286,7 @@ def test_container_reaches_live_target_only_through_the_gateway() -> None:
         "/app/",
     )
     network, url = pipeline._container_target(target)
-    assert network == "its-p_its-edge" and url == "http://its-gateway-web-80:80/app/"
+    assert network == "ibench-p_ibench-edge" and url == "http://ibench-gateway-web-80:80/app/"
     assert pipeline._container_target(None) == ("bridge", "")
 
 
@@ -350,7 +350,7 @@ def test_app_down_after_the_run_is_a_target_error(
 def test_views_default_outside_the_suite_repo(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.delenv("ITS_VIEWS_DIR", raising=False)
+    monkeypatch.delenv("IBENCH_VIEWS_DIR", raising=False)
     paths = SuitePaths(tmp_path / "suite")
-    assert paths.views == Path.home() / ".cache" / "itsuite" / "views"
+    assert paths.views == Path.home() / ".cache" / "insidia-bench" / "views"
     assert not str(paths.views).startswith(str(paths.root))

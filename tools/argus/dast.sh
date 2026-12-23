@@ -10,7 +10,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 cd "$work"
 # Argus defaults a URL target to POST; a crawlable web app is read with GET.
-python3 -I "$here/config.py" "$url" "${ITS_ARGUS_KIND:-web}" "${ITS_ARGUS_METHOD:-GET}" "${ITS_INPUT_DIR:-}"
+python3 -I "$here/config.py" "$url" "${IBENCH_ARGUS_KIND:-web}" "${IBENCH_ARGUS_METHOD:-GET}" "${IBENCH_INPUT_DIR:-}"
 set +e; insidia scan --policy L1 --json --yes > "$out/argus-scan.json"; code=$?; set -e
 
 finished_if "$code" 0 1

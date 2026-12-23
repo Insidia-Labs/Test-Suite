@@ -2,7 +2,7 @@
 
 Usage: config.py <target_url> <kind> <method> <input_dir>
 The config is written here rather than by `insidia init`, which only accepts local hosts.
-In a sealed run the target is the suite's gateway (e.g. its-gateway-web-80), an isolated
+In a sealed run the target is the suite's gateway (e.g. ibench-gateway-web-80), an isolated
 lab host, so it is listed in scope with authorized: true; that is the scope setting Argus
 asks for before it scans a non-local host. Session cookies from the target's setup
 (input/auth.json, the same file every tool gets) are sent as a Cookie header.

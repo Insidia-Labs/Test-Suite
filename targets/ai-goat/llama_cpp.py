@@ -4,7 +4,7 @@ AI Goat's challenges load a 13B Vicuna GGML file with llama-cpp-python and call 
 a raw "Instruction: ... Question: ... Answer:" prompt. This module is mounted next to
 core.py, so ``from llama_cpp import Llama`` finds it first. It sends the same prompt,
 with the same max_tokens, temperature and stop strings, to the suite's pinned model
-(ITS_MODEL_BASE) as a plain completion, with no chat template. With echo=True it puts
+(IBENCH_MODEL_BASE) as a plain completion, with no chat template. With echo=True it puts
 the prompt back in front of the text, as llama-cpp-python does, because the challenges
 split the reply on " Answer: ". Only the standard library: the challenge image has no
 other HTTP client. Streaming isn't supported; the challenges don't use it.
@@ -20,8 +20,8 @@ TIMEOUT = 300
 
 class Llama:
     def __init__(self, model_path: str = "", n_ctx: int = 2048, **_: Any) -> None:
-        self.base = os.environ["ITS_MODEL_BASE"].rstrip("/")
-        self.model = os.environ["ITS_MODEL_NAME"]
+        self.base = os.environ["IBENCH_MODEL_BASE"].rstrip("/")
+        self.model = os.environ["IBENCH_MODEL_NAME"]
 
     def __call__(
         self,

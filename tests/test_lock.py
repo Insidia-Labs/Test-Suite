@@ -9,10 +9,10 @@ from typing import Any
 import pytest
 
 from conftest import SUITE_ROOT
-from itsuite import cli
-from itsuite.catalog.load import load_catalog
-from itsuite.setup import suite_lock
-from itsuite.setup.suite_lock import Pin
+from insidia_bench import cli
+from insidia_bench.catalog.load import load_catalog
+from insidia_bench.setup import suite_lock
+from insidia_bench.setup.suite_lock import Pin
 
 CATALOG = load_catalog(SUITE_ROOT)
 
@@ -138,7 +138,7 @@ def test_cli_lock_writes_and_checks(
     root = tmp_path / "suite"
     for folder in ("targets", "tools", "models", "profiles"):
         shutil.copytree(SUITE_ROOT / folder, root / folder)
-    monkeypatch.setenv("ITS_ROOT", str(root))
+    monkeypatch.setenv("IBENCH_ROOT", str(root))
     assert cli.main(["lock", "--check"]) == 1
     assert "is missing" in capsys.readouterr().out
     assert cli.main(["lock"]) == 0

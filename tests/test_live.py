@@ -10,10 +10,10 @@ import pytest
 import yaml
 
 from conftest import write
-from itsuite.catalog.models import Expose, Runtime, Variant
-from itsuite.run import docker_ops, live
-from itsuite.run.docker_ops import DockerError
-from itsuite.run.isolation import IsolationError
+from insidia_bench.catalog.models import Expose, Runtime, Variant
+from insidia_bench.run import docker_ops, live
+from insidia_bench.run.docker_ops import DockerError
+from insidia_bench.run.isolation import IsolationError
 
 
 class Docker:
@@ -54,7 +54,7 @@ def _start(project: Path, docker: Docker, runtime: Runtime | None = None) -> liv
         project / "src",
         project,
         project / "run",
-        "its-test",
+        "ibench-test",
         {"FLAG": "f"},
         docker,
     )
@@ -71,7 +71,7 @@ def test_start_writes_isolated_compose_and_checks_egress(
     assert spec["services"]["app"]["environment"] == {"X": "1"}
     assert target.exposes == (Expose("app", 80),)
     assert target.base_url.startswith("http://127.0.0.1:") and target.base_url.endswith("/")
-    assert any(c[:2] == ["docker", "run"] and "its-test_default" in c for c in docker.calls)
+    assert any(c[:2] == ["docker", "run"] and "ibench-test_default" in c for c in docker.calls)
     live.stop(target, docker)
     assert "down" in docker.calls[-1]
 
@@ -105,8 +105,8 @@ def test_start_needs_an_exposed_port(project: Path) -> None:
 
 
 def test_build_check_builds_each_target_without_starting_it(project: Path) -> None:
-    from itsuite.catalog.models import Evaluation, Source, TargetSpec
-    from itsuite.enums import Contamination, Integration, Level, Mode, SourceKind
+    from insidia_bench.catalog.models import Evaluation, Source, TargetSpec
+    from insidia_bench.enums import Contamination, Integration, Level, Mode, SourceKind
 
     evaluation = Evaluation(Mode.DAST, "documented-list", Integration.NATIVE, (Variant("v"),))
     target = TargetSpec(
@@ -156,11 +156,11 @@ def test_rewritten_copy_replaces_flags_and_leaves_the_original(tmp_path: Path) -
 
 
 def test_endpoints_list_every_exposed_port() -> None:
-    from itsuite.run.docker_ops import ComposeProject
+    from insidia_bench.run.docker_ops import ComposeProject
 
     exposes = (Expose("mcp", 9001), Expose("mcp", 9002))
     target = live.LiveTarget(
-        ComposeProject("its-p", Path("c"), Path(".")),
+        ComposeProject("ibench-p", Path("c"), Path(".")),
         "u",
         "r",
         exposes,
@@ -171,13 +171,13 @@ def test_endpoints_list_every_exposed_port() -> None:
         "mcp:9001": "http://127.0.0.1:40001/mcp",
         "mcp:9002": "http://127.0.0.1:40002/mcp",
     }
-    assert live.endpoints(target, True)["mcp:9002"] == "http://its-gateway-mcp-9002:9002/mcp"
+    assert live.endpoints(target, True)["mcp:9002"] == "http://ibench-gateway-mcp-9002:9002/mcp"
 
 
 def test_overlay_adds_suite_files_to_the_build_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    write(tmp_path, "suite/targets/x/its_api.py", "print('api')\n")
+    write(tmp_path, "suite/targets/x/ibench_api.py", "print('api')\n")
     write(
         tmp_path,
         "src/compose.yml",
@@ -187,7 +187,7 @@ def test_overlay_adds_suite_files_to_the_build_copy(
     (tmp_path / "run").mkdir()
     monkeypatch.setattr(docker_ops, "wait_http", lambda url: True)
     runtime = Runtime(
-        "compose.yml", auto_expose=True, overlay={"suite:targets/x/its_api.py": "its_api.py"}
+        "compose.yml", auto_expose=True, overlay={"suite:targets/x/ibench_api.py": "ibench_api.py"}
     )
     target = live.start(
         runtime,
@@ -195,17 +195,17 @@ def test_overlay_adds_suite_files_to_the_build_copy(
         tmp_path / "src",
         tmp_path / "suite",
         tmp_path / "run",
-        "its-o",
+        "ibench-o",
         {},
         Docker(),
         rewrite={"S1": "S2"},
         model=("172.17.0.1", 8000, "suite-model"),
     )
     copy = tmp_path / "run" / "build-src"
-    assert (copy / "its_api.py").read_text() == "print('api')\n"
+    assert (copy / "ibench_api.py").read_text() == "print('api')\n"
     assert (copy / "app.py").read_text() == "SECRET = 'S2'\n" and target.project.project_dir == copy
     spec = yaml.safe_load((tmp_path / "run" / "compose.isolated.yml").read_text())
-    assert "its-model" in spec["services"]
+    assert "ibench-model" in spec["services"]
 
 
 def test_load_spec_applies_pip_pins_from_the_suite(tmp_path: Path) -> None:
@@ -232,7 +232,7 @@ def test_tcp_target_gets_tcp_urls_and_a_greeting_check(
     port = target.host_ports[target.exposes[0]]
     assert target.base_url == f"tcp://127.0.0.1:{port}" and waited == [("127.0.0.1", port)]
     assert live.endpoints(target, False) == {"app:80": f"tcp://127.0.0.1:{port}"}
-    assert live.endpoints(target, True) == {"app:80": "tcp://its-gateway-app-80:80"}
+    assert live.endpoints(target, True) == {"app:80": "tcp://ibench-gateway-app-80:80"}
 
 
 def test_start_stops_with_a_firewall_hint_when_the_model_is_unreachable(
@@ -248,11 +248,11 @@ def test_start_stops_with_a_firewall_hint_when_the_model_is_unreachable(
             project / "src",
             project,
             project / "run",
-            "its-m",
+            "ibench-m",
             {},
             docker,
             model=("172.17.0.1", 8000, "suite-model"),
         )
     assert "down" in docker.calls[-1]
     probe = next(c for c in docker.calls if c[-1].endswith("/v1/models"))
-    assert probe[probe.index("--network") + 1] == "its-m_its-edge"
+    assert probe[probe.index("--network") + 1] == "ibench-m_ibench-edge"

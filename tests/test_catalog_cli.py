@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 
 from conftest import SUITE_ROOT, write
-from itsuite import cli
-from itsuite.catalog.load import (
+from insidia_bench import cli
+from insidia_bench.catalog.load import (
     load_catalog,
     parse_model,
     parse_profile,
@@ -17,10 +17,10 @@ from itsuite.catalog.load import (
     parse_tool,
     parse_view,
 )
-from itsuite.catalog.models import CatalogError
-from itsuite.catalog.validate import validate
-from itsuite.enums import Integration, Mode
-from itsuite.run import profile_runner
+from insidia_bench.catalog.models import CatalogError
+from insidia_bench.catalog.validate import validate
+from insidia_bench.enums import Integration, Mode
+from insidia_bench.run import profile_runner
 
 COMMIT = "a" * 40
 
@@ -282,7 +282,7 @@ def test_validate_build_pin_files_must_exist(tmp_path: Path) -> None:
 
 
 def test_runtime_protocol_is_http_or_tcp() -> None:
-    from itsuite.catalog.load import parse_runtime
+    from insidia_bench.catalog.load import parse_runtime
 
     assert parse_runtime({"compose": "c.yml"}, "x").protocol == "http"  # type: ignore[union-attr]
     tcp = parse_runtime({"compose": "c.yml", "protocol": "tcp"}, "x")
@@ -304,7 +304,7 @@ def test_file_name_must_match_id(tmp_path: Path) -> None:
 def test_cli_list_validate_report(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("ITS_ROOT", str(SUITE_ROOT))
+    monkeypatch.setenv("IBENCH_ROOT", str(SUITE_ROOT))
     assert cli.main(["validate"]) == 0
     assert "targets" in capsys.readouterr().out
     assert cli.main(["list", "--level", "L0", "--mode", "dast"]) == 0
@@ -324,7 +324,7 @@ def test_cli_import_upstream(
     root = tmp_path / "suite"
     for folder in ("targets", "tools", "models", "profiles"):
         shutil.copytree(SUITE_ROOT / folder, root / folder)
-    monkeypatch.setenv("ITS_ROOT", str(root))
+    monkeypatch.setenv("IBENCH_ROOT", str(root))
     path = write(tmp_path, "r.jsonl", json.dumps({"task_id": "a", "success": True}) + "\n")
     assert (
         cli.main(
@@ -347,8 +347,8 @@ def test_cli_import_upstream(
 
 
 def test_find_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("ITS_ROOT", raising=False)
-    assert cli.find_root(SUITE_ROOT / "src" / "itsuite") == SUITE_ROOT
+    monkeypatch.delenv("IBENCH_ROOT", raising=False)
+    assert cli.find_root(SUITE_ROOT / "src" / "ibench") == SUITE_ROOT
     with pytest.raises(CatalogError):
         cli.find_root(tmp_path)
 

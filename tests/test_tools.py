@@ -12,11 +12,11 @@ from typing import Any
 import pytest
 
 from conftest import write
-from itsuite.catalog.load import parse_install
-from itsuite.catalog.models import CatalogError, Install, ToolMode, ToolSpec
-from itsuite.enums import Mode, OutputFormat
-from itsuite.run import adapter_check
-from itsuite.setup import tools
+from insidia_bench.catalog.load import parse_install
+from insidia_bench.catalog.models import CatalogError, Install, ToolMode, ToolSpec
+from insidia_bench.enums import Mode, OutputFormat
+from insidia_bench.run import adapter_check
+from insidia_bench.setup import tools
 
 
 class _Response(io.BytesIO):
@@ -189,10 +189,10 @@ def test_check_adapter_ok_and_failures(tmp_path: Path) -> None:
 def test_a_docker_tool_gets_its_pinned_image(tmp_path: Path) -> None:
     image = "zap@sha256:" + "0" * 64
     env = adapter_check.tool_env(_tool(Install("docker", image=image)), tmp_path, {})
-    assert env["ITS_TOOL_IMAGE"] == image
-    assert "ITS_TOOL_IMAGE" not in adapter_check.tool_env(_tool(Install("pip")), tmp_path, {})
+    assert env["IBENCH_TOOL_IMAGE"] == image
+    assert "IBENCH_TOOL_IMAGE" not in adapter_check.tool_env(_tool(Install("pip")), tmp_path, {})
 
 
 def test_tool_env_puts_suite_tools_first(tmp_path: Path) -> None:
-    env = adapter_check.tool_env(_tool(Install("pip")), tmp_path, {"ITS_X": "1"})
-    assert env["PATH"].startswith(str(tmp_path / "tools" / "bin")) and env["ITS_X"] == "1"
+    env = adapter_check.tool_env(_tool(Install("pip")), tmp_path, {"IBENCH_X": "1"})
+    assert env["PATH"].startswith(str(tmp_path / "tools" / "bin")) and env["IBENCH_X"] == "1"

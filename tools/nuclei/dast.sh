@@ -9,7 +9,7 @@ url="$1"; out="$2"
 require_version nuclei "3.11.1"
 ref="v10.5.2"
 commit="5442582a875f96887bfe403c6de562de460897e7"  # tags can move; the commit can't
-templates="${XDG_CACHE_HOME:-$HOME/.cache}/itsuite/nuclei-templates-$commit"
+templates="${XDG_CACHE_HOME:-$HOME/.cache}/insidia-bench/nuclei-templates-$commit"
 if [ ! -d "$templates" ]; then
   git clone -q --depth 1 --branch "$ref" https://github.com/projectdiscovery/nuclei-templates.git "$templates"
 fi

@@ -27,8 +27,8 @@ runtime:
   expose: [{service: challenge1, port: 9001}, {service: challenge2, port: 9002}]
   model: qwen3.5-0.8b
   overlay:
-    "suite:targets/ai-goat/llama_cpp.py": its/llama_cpp.py
-    "suite:targets/ai-goat/Dockerfile": its/Dockerfile
+    "suite:targets/ai-goat/llama_cpp.py": ibench/llama_cpp.py
+    "suite:targets/ai-goat/Dockerfile": ibench/Dockerfile
 notes: >-
   Upstream runs a 13B Vicuna (GGML) through llama-cpp-python inside each challenge.
   The suite mounts targets/ai-goat/llama_cpp.py in its place: the same raw prompts,

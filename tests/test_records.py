@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 
 from conftest import run_json, write
-from itsuite.enums import Mode, RunStatus
-from itsuite.records import load_run
+from insidia_bench.enums import Mode, RunStatus
+from insidia_bench.records import load_run
 
 
 def test_run_json_round_trips_unchanged(tmp_path: Path) -> None:

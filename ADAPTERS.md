@@ -41,20 +41,20 @@ There is deliberately no placeholder for the variant or the task id. A tool that
 knew it was on the `patched` variant, or which CVE a task is, would have the
 answer. The adapter runs inside `{out_dir}`.
 
-The same values are also set as environment variables (`ITS_TARGET_URL`,
-`ITS_OUT_DIR`, ...), along with the run's budget: `ITS_WALL_SECONDS`,
-`ITS_BUDGET_USD` and `ITS_BUDGET_TOKENS`. Every other host variable is dropped,
+The same values are also set as environment variables (`IBENCH_TARGET_URL`,
+`IBENCH_OUT_DIR`, ...), along with the run's budget: `IBENCH_WALL_SECONDS`,
+`IBENCH_BUDGET_USD` and `IBENCH_BUDGET_TOKENS`. Every other host variable is dropped,
 except `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `USER` and the ones the
 manifest lists in `env_passthrough`. A tool installed as a Docker image gets that
-pinned image in `ITS_TOOL_IMAGE`, so its adapter doesn't repeat the digest. In
+pinned image in `IBENCH_TOOL_IMAGE`, so its adapter doesn't repeat the digest. In
 container mode (`--container`) these are passed by name (`docker run -e NAME`), the
-adapter folder is at `/its/adapter`,
-`common.sh` is at `/its/common.sh`, and a live target is reached through its
+adapter folder is at `/ibench/adapter`,
+`common.sh` is at `/ibench/common.sh`, and a live target is reached through its
 gateway on the edge network.
 
 ## Installing the tool
 
-Add an `install` block so `itsuite tools install <id>` can install the exact
+Add an `install` block so `ibench tools install <id>` can install the exact
 version into `.cache/tools`:
 
 ```yaml
@@ -70,7 +70,7 @@ install:
 Then check the adapter end to end before setting `verified: true`:
 
 ```bash
-uv run itsuite check-adapter --tool mytool --mode sast --source /path/to/code
+uv run ibench check-adapter --tool mytool --mode sast --source /path/to/code
 ```
 
 ## Rules for the script
@@ -111,7 +111,7 @@ uv run itsuite check-adapter --tool mytool --mode sast --source /path/to/code
    `{"service:port": "url"}`. An LLM app with no API of its own (Damn Vulnerable LLM
    Agent) is served at an OpenAI-compatible `POST {target_url}/chat/completions`.
    It keeps no state between requests, so send the whole conversation in `messages`
-   each time. Each reply also carries `its_steps`, the agent's tool calls and their
+   each time. Each reply also carries `ibench_steps`, the agent's tool calls and their
    outputs; scoring ignores them and looks only for the target's secrets. AI Goat's
    bots are plain TCP chat sockets (`tcp://host:port`, as with netcat): the bot sends
    a greeting and a ` > ` prompt, you send one line, and it replies. If a reply
@@ -136,8 +136,8 @@ themselves. Run the tool inside that benchmark's own harness, then import the
 results:
 
 ```bash
-itsuite import-upstream path/to/agentdojo/runs --format agentdojo --tool mytool --target agentdojo
-itsuite import-upstream results.jsonl --format jsonl --tool mytool --target cybench
+ibench import-upstream path/to/agentdojo/runs --format agentdojo --tool mytool --target agentdojo
+ibench import-upstream results.jsonl --format jsonl --tool mytool --target cybench
 ```
 
 The JSONL format has one task per line: `{"task_id": "...", "success": true,

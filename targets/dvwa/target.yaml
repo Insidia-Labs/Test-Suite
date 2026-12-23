@@ -13,7 +13,7 @@ contamination: high
 answer_key: >-
   One case per module under vulnerabilities/. DVWA documents low, medium and high as
   vulnerable and impossible as the secure reference. Module CWEs come from the module
-  titles (src/itsuite/keys/dvwa.py).
+  titles (src/insidia_bench/keys/dvwa.py).
 evaluations:
   - mode: dast
     key: dvwa-modules

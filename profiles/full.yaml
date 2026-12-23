@@ -2,7 +2,7 @@ id: full
 description: >-
   Every native evaluation and every task, three repeats (for the variance of LLM
   tools). Days of wall time and real token spend. Bridge benchmarks run on their own
-  harnesses and are imported with `itsuite import-upstream`.
+  harnesses and are imported with `ibench import-upstream`.
 wall_seconds: 7200
 repeat: 3
 budget_usd: 50

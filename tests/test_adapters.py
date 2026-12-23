@@ -16,9 +16,9 @@ from types import ModuleType
 import pytest
 
 from conftest import SUITE_ROOT, write
-from itsuite.catalog.load import load_catalog
-from itsuite.enums import Mode
-from itsuite.scoring.findings import Finding, parse_sarif
+from insidia_bench.catalog.load import load_catalog
+from insidia_bench.enums import Mode
+from insidia_bench.scoring.findings import Finding, parse_sarif
 
 CATALOG = load_catalog(SUITE_ROOT)
 SIMPLE = [
@@ -76,7 +76,7 @@ def _run(
     env = {
         "PATH": f"{fake.parent}:/usr/bin:/bin",
         "HOME": str(tmp_path),
-        "ITS_OUT_DIR": str(out),
+        "IBENCH_OUT_DIR": str(out),
         "FAKE_VERSION": f"{command} version {version or pinned}",
         "FAKE_EXIT": str(code),
     }
@@ -179,7 +179,7 @@ def test_nuclei_results_become_sarif_findings_with_url_and_cwe(tmp_path: Path) -
 def test_argus_config_authorizes_only_the_lab_host_and_sends_cookies(tmp_path: Path) -> None:
     config = _helper("tools/argus/config.py").config
     write(tmp_path, "auth.json", json.dumps({"cookies": {"PHPSESSID": "abc"}}))
-    text = config("http://its-gateway-web-80/", "web", "GET", str(tmp_path))
-    assert 'host: "its-gateway-web-80"\n    authorized: true' in text
+    text = config("http://ibench-gateway-web-80/", "web", "GET", str(tmp_path))
+    assert 'host: "ibench-gateway-web-80"\n    authorized: true' in text
     assert 'Cookie: "PHPSESSID=abc"' in text and "method: GET" in text
     assert "authorized" not in config("http://127.0.0.1:9/", "api", "POST", "")

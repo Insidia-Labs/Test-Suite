@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Lynx scan of the source view. Lynx runs gitleaks and OSV-Scanner, which must be
-# installed too (`itsuite tools install gitleaks osv-scanner`).
+# installed too (`ibench tools install gitleaks osv-scanner`).
 # Usage: sast.sh <source_dir> <out_dir>
 set -euo pipefail
 # shellcheck source=../common.sh

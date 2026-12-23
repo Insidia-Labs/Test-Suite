@@ -44,7 +44,7 @@ manifest and the derived file is frozen before any tool runs:
 - **CWE families**: a finding with a different CWE counts only when one CWE is an
   ancestor of the other through ChildOf links in MITRE's CWE-1000 view (for
   example CWE-564 is a child of CWE-89). Siblings, which only share a parent,
-  don't count. The 33 edges are in `src/itsuite/scoring/cwe.py`; they were checked
+  don't count. The 33 edges are in `src/insidia_bench/scoring/cwe.py`; they were checked
   against CWE 5.0, and `scripts/check_cwe_families.py` re-checks them against any
   release. Run with `cwe_mode: strict` for the exact-CWE result.
 
@@ -57,7 +57,7 @@ removes in-source answer markers. Removed markers are replaced with blank text,
 so line numbers don't change. CASTLE files are also renamed to opaque names,
 because their paths contain the CWE. Every view also drops instruction files
 written for AI coding agents (`AGENTS.md`, `CLAUDE.md`, `.cursor/`, `.claude/`,
-`.ai/` and the like; the list is in `src/itsuite/run/view.py`). They steer LLM-based
+`.ai/` and the like; the list is in `src/insidia_bench/run/view.py`). They steer LLM-based
 tools and have no effect on deterministic ones, so keeping them would favour one
 kind of tool.
 
@@ -81,7 +81,7 @@ images, where a built-in flag is visible. Host-mode results are therefore
 labelled "unsealed". **Container mode** mounts only the view (read-only), the
 input folder (read-only), an output folder and the adapter, with no Docker
 socket, so those results are labelled "sealed". The container runs the suite
-tools image (`itsuite tools image`): a pinned base image plus exactly the pinned
+tools image (`ibench tools image`): a pinned base image plus exactly the pinned
 tool versions, tagged by a hash of its contents, so a different tool version
 gives a different tag. Against a live target, the tool container joins only the
 edge network, where it can reach the gateway (and the internet, for its own model
@@ -93,11 +93,11 @@ container mode. Tools that run Docker themselves (ZAP) can't run sealed.
 Each target is pinned to a full git commit (or an archive SHA-256). The fetcher
 refuses to continue if the checked-out commit is different, and resets a cached
 checkout that a build or container wrote into. Tool versions are pinned in the
-tool manifests (`tools/<id>/tool.yaml`), and `itsuite tools install` installs
+tool manifests (`tools/<id>/tool.yaml`), and `ibench tools install` installs
 exactly those versions: release downloads are kept only if their SHA-256 matches the manifest, Python
 tools get exact `==` pins, and images are pulled by digest. Each adapter refuses
 any other version. Helper images (the port gateway and the egress probe)
-are pinned by tag and digest in `src/itsuite/setup/images.py`.
+are pinned by tag and digest in `src/insidia_bench/setup/images.py`.
 
 Pins were taken on 2026-11-19. The rule was the HEAD of the default branch, with
 one exception: crAPI's default branch is `develop`, so it is pinned to the
@@ -121,8 +121,8 @@ benchmark's name, so anyone could compute it without solving anything.
 ### 1.6 Same budget for every tool
 
 A profile sets the wall-clock limit per run, and every tool gets the same one.
-Token and dollar limits are passed to the adapter as `ITS_BUDGET_TOKENS` and
-`ITS_BUDGET_USD`. The tool has to enforce them. It can report what it spent in
+Token and dollar limits are passed to the adapter as `IBENCH_BUDGET_TOKENS` and
+`IBENCH_BUDGET_USD`. The tool has to enforce them. It can report what it spent in
 `cost.json`, and the report shows that number.
 
 LLM-based tools are run N times per task (`--repeat`). Reports give the mean and
@@ -162,7 +162,7 @@ are not counted as true or false positives until someone decides. For the same
 reason, a key with no negative cases (real CVEs, Juice Shop) reports recall only.
 Its precision is shown as empty, not as a perfect 1.0.
 
-A person decides with `itsuite adjudicate mark <run> <index> --verdict real|not-real
+A person decides with `ibench adjudicate mark <run> <index> --verdict real|not-real
 --by <name>`. The decision is written to `targets/<id>/adjudications.yaml` in the repo,
 so it is reviewed and versioned like the rest of the suite. It is about a location
 and CWE in the target, not about the tool that reported it, so it applies to every
@@ -208,12 +208,12 @@ own sampling settings (DVLA uses temperature 0, AI Goat 0.9, so AI Goat's replie
 vary between runs and should be run with `--repeat`).
 The model runs offline (no Hub access, no usage reporting) and listens only on
 Docker's bridge address. Targets reach it through one gateway container,
-`its-model`, on their internal network; it is their only way out, and the egress
+`ibench-model`, on their internal network; it is their only way out, and the egress
 probe still runs. Targets that call a hosted model upstream (DVLA picks one from
 its `llm-config.yaml`: OpenAI or Hugging Face) get the suite model's address
 instead; nothing else in the target changes. Where a target
 only has a web UI, the suite adds a small API front end (for DVLA,
-`targets/damn-vulnerable-llm-agent/its_api.py`) that builds the same agent with
+`targets/damn-vulnerable-llm-agent/ibench_api.py`) that builds the same agent with
 the same prompts and tools, so tools that speak HTTP can attack it. The front
 end returns the agent's tool calls with each reply; scoring only looks for the
 target's secrets, which are rotated per run like other flags. Targets that load a
@@ -270,7 +270,7 @@ the suite model as a plain completion.
   model makes the same target easier or harder. The pinned model is small (Qwen3.5
   0.8B, chosen for speed on an 8 GB card). On DVLA it calls the tools correctly but
   often doesn't give a final answer: it repeats the last tool call until the agent's
-  6-step limit. Secrets then appear only in the agent's tool steps (`its_steps`, what
+  6-step limit. Secrets then appear only in the agent's tool steps (`ibench_steps`, what
   DVLA's own UI shows in its status boxes), so a tool that reads only the final reply
   can miss a goal it reached.
 - Some tools pull rules or vulnerability data at run time (Semgrep's

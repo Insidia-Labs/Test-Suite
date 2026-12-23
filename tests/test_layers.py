@@ -8,7 +8,7 @@ import pytest
 
 from conftest import SUITE_ROOT
 
-SRC = SUITE_ROOT / "src" / "itsuite"
+SRC = SUITE_ROOT / "src" / "ibench"
 FORBIDDEN = {
     "catalog": ("setup", "run", "scoring", "report"),
     "keys": ("setup", "run", "scoring", "report"),
@@ -28,7 +28,7 @@ def _imports(path: Path) -> set[str]:
 
 @pytest.mark.parametrize("package", sorted(FORBIDDEN))
 def test_a_package_imports_only_the_layers_below_it(package: str) -> None:
-    banned = tuple(f"itsuite.{name}" for name in FORBIDDEN[package])
+    banned = tuple(f"ibench.{name}" for name in FORBIDDEN[package])
     wrong = sorted(
         f"{path.relative_to(SRC)} imports {name}"
         for path in (SRC / package).rglob("*.py")
