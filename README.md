@@ -72,6 +72,7 @@ uv run ibench adjudicate mark <run-id> 3 --verdict real --by <name> --note "..."
 uv run ibench rescore --all                 # apply new decisions to every run
 uv run ibench prepare creddata              # a target's own setup step, once
 uv run ibench build-check xbow              # build every XBOW task with the pins
+uv run ibench clean --images                # list leftovers and old images; --yes removes
 ```
 
 Sealed runs (the ones to publish), where things are kept, and the local model that

@@ -30,7 +30,7 @@ from insidia_bench.paths import SuitePaths
 from insidia_bench.records import Score
 from insidia_bench.report import scorecard
 from insidia_bench.report.runs import load_scores, markdown
-from insidia_bench.run import adapter_check, key_pins, live, profile_runner
+from insidia_bench.run import adapter_check, cleanup, key_pins, live, profile_runner
 from insidia_bench.run.docker_ops import DockerError, docker_available
 from insidia_bench.run.isolation import IsolationError
 from insidia_bench.run.pipeline import RunError, RunRequest
@@ -305,6 +305,23 @@ def cmd_check_adapter(args: argparse.Namespace, catalog: Catalog, paths: SuitePa
     return 0 if result.status == RunStatus.OK else 1
 
 
+def cmd_clean(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
+    """List what nothing reads any more (with --images, the suite's Docker images too);
+    remove it with --yes. Run it while no runs are going."""
+    files = cleanup.leftover_files(paths, catalog.tools.values())
+    found_images = cleanup.leftover_images(images.current_image(paths.cache)) if args.images else []
+    for path in files:
+        print(f"{'removing' if args.yes else 'would remove'} {path}")
+    for ref in found_images:
+        print(f"{'removing' if args.yes else 'would remove'} image {ref}")
+    if args.yes:
+        cleanup.remove_files(files)
+        cleanup.remove_images(found_images)
+    elif files or found_images:
+        print("nothing removed: add --yes to remove these")
+    return 0
+
+
 def cmd_scorecard(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     root = Path(args.results) if args.results else paths.results
     by = ScoreGrouping(args.by)
@@ -500,6 +517,9 @@ def _run_commands(sub: Subcommands) -> None:
     prof.add_argument("--dry-run", action="store_true")
     prof.add_argument("--jobs", type=int, default=1, help="runs at the same time")
     prof.add_argument("--resume", action="store_true", help="skip runs the ledger has scored")
+    cl = sub.add_parser("clean", help="remove files and images nothing reads any more")
+    cl.add_argument("--images", action="store_true", help="also the suite's Docker images")
+    cl.add_argument("--yes", action="store_true", help="remove them (otherwise only list)")
     ca = sub.add_parser("check-adapter", help="run one adapter once and check its output parses")
     ca.add_argument("--tool", required=True)
     ca.add_argument("--mode", required=True, choices=[m.value for m in Mode])
@@ -567,6 +587,7 @@ COMMANDS = {
     "docs": cmd_docs,
     "tools": cmd_tools,
     "check-adapter": cmd_check_adapter,
+    "clean": cmd_clean,
     "prepare": cmd_prepare,
     "build-check": cmd_build_check,
     "scorecard": cmd_scorecard,
