@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 
 from conftest import run_json, write
-from itsuite import adjudication
-from itsuite.enums import MatchKind, Verdict
-from itsuite.findings import Finding
-from itsuite.matching import MatchParams
+from insidia_bench.enums import MatchKind, Verdict
+from insidia_bench.scoring import adjudication
+from insidia_bench.scoring.findings import Finding
+from insidia_bench.scoring.matching import MatchParams
 
 
 def _run(root: Path, rows: list[dict[str, object]], variant: str = "low") -> Path:
@@ -95,12 +95,14 @@ def test_classify_applies_decisions_to_any_tools_findings(tmp_path: Path) -> Non
 def test_bad_adjudication_file_is_refused(tmp_path: Path) -> None:
     write(
         tmp_path,
-        "adjudications/x.yaml",
+        "targets/x/adjudications.yaml",
         "entries:\n  - {id: a, verdict: true-ish, by: r, token: /}\n",
     )
     with pytest.raises(adjudication.AdjudicationError, match="verdict"):
         adjudication.load(tmp_path, "x")
-    write(tmp_path, "adjudications/y.yaml", "entries:\n  - {id: a, verdict: real, token: /}\n")
+    write(
+        tmp_path, "targets/y/adjudications.yaml", "entries:\n  - {id: a, verdict: real, token: /}\n"
+    )
     with pytest.raises(adjudication.AdjudicationError, match="needs by"):
         adjudication.load(tmp_path, "y")
     assert adjudication.load(tmp_path, "none") == [] and adjudication.url_token("http://h") == "/"

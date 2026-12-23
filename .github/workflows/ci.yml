@@ -31,11 +31,11 @@ jobs:
       - name: Install
         run: uv sync --locked --extra dev
       - name: Lint
-        run: uv run ruff check src tests scripts adapters
+        run: uv run ruff check src tests scripts tools
       - name: Format
-        run: uv run ruff format --check src tests scripts adapters
+        run: uv run ruff format --check src tests scripts tools
       - name: Shell scripts
-        run: uv run shellcheck -x -P SCRIPTDIR adapters/common.sh adapters/*/*.sh targets/*/*.sh
+        run: uv run shellcheck -x -P SCRIPTDIR tools/common.sh tools/*/*.sh targets/*/*.sh
       - name: Types
         run: uv run ty check
       - name: Security lint of the harness
@@ -49,11 +49,11 @@ jobs:
       - name: Tests (coverage must stay at 80% or more)
         run: uv run pytest -q
       - name: Catalog
-        run: uv run itsuite validate
+        run: uv run ibench validate
       - name: Lock file matches the pins
-        run: uv run itsuite lock --check
+        run: uv run ibench lock --check
       - name: Docs match the catalog
-        run: uv run itsuite docs --check
+        run: uv run ibench docs --check
 
   upstream:
     if: github.event_name == 'workflow_dispatch'
@@ -70,7 +70,7 @@ jobs:
       - name: Install
         run: uv sync --locked
       - name: Every pin still resolves upstream
-        run: uv run itsuite lock --online
+        run: uv run ibench lock --online
       - name: CWE families match MITRE's latest release
         run: |
           curl -sSfL --max-time 300 -o "$RUNNER_TEMP/cwec.xml.zip" https://cwe.mitre.org/data/xml/cwec_latest.xml.zip
@@ -91,6 +91,6 @@ jobs:
       - name: Install
         run: uv sync --locked --extra dev
       - name: Install the pinned tools the real runs use
-        run: uv run itsuite tools install bandit
+        run: uv run ibench tools install bandit
       - name: Real runs (real targets, tools and Docker)
         run: uv run pytest -m integration --no-cov -v

@@ -7,10 +7,15 @@ from typing import Any
 import pytest
 
 from conftest import result, run_json, sarif, write
-from itsuite.keys.base import AnswerKey, Case, KeyStore, Location
-from itsuite.report import load_scores, markdown, row
-from itsuite.scoring import score_challenges, score_run
-from itsuite.upstream import UpstreamImportError, import_agentdojo, import_jsonl, summarize
+from insidia_bench.keys.base import AnswerKey, Case, KeyStore, Location
+from insidia_bench.report.runs import load_scores, markdown, row
+from insidia_bench.scoring.score import score_challenges, score_run
+from insidia_bench.scoring.upstream import (
+    UpstreamImportError,
+    import_agentdojo,
+    import_jsonl,
+    summarize,
+)
 
 
 def _run_dir(tmp_path: Path, key: AnswerKey, **overrides: Any) -> tuple[Path, KeyStore]:
@@ -169,8 +174,8 @@ def test_report_markdown_flags_unscored_and_contamination(tmp_path: Path) -> Non
 
 
 def test_positive_only_keys_report_no_precision() -> None:
-    from itsuite.matching import CaseOutcome
-    from itsuite.scoring import summarize
+    from insidia_bench.scoring.matching import CaseOutcome
+    from insidia_bench.scoring.score import summarize
 
     summary = summarize(
         [CaseOutcome("a", True, True, "", ()), CaseOutcome("b", True, False, "", ())]

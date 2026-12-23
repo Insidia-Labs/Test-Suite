@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import write
-from itsuite.keys import (
+from conftest import SUITE_ROOT, write
+from insidia_bench.catalog.models import Variant
+from insidia_bench.keys import (
     REGISTRY,
     castle,
     creddata,
@@ -19,7 +20,7 @@ from itsuite.keys import (
     plugin,
     real_cves,
 )
-from itsuite.keys.base import (
+from insidia_bench.keys.base import (
     AnswerKey,
     Case,
     KeyBuildError,
@@ -31,7 +32,6 @@ from itsuite.keys.base import (
     key_from_dict,
     key_to_dict,
 )
-from itsuite.models import Variant
 
 Ctx = Callable[..., KeyContext]
 
@@ -118,14 +118,20 @@ def test_dvwa_levels_and_unknown_modules(tmp_path: Path, ctx_for: Ctx) -> None:
     for module in ("sqli", "xss_r"):
         (tmp_path / "vulnerabilities" / module / "source").mkdir(parents=True)
     (tmp_path / "vulnerabilities" / "help.css").write_text("x")
-    low = dvwa.build(ctx_for("low"))
+    table = str(SUITE_ROOT / "targets" / "dvwa" / "modules.yaml")
+    low = dvwa.build(ctx_for("low", True, modules=table))
     assert {(c.case_id, c.positive) for c in low.cases} == {("sqli", True), ("xss_r", True)}
-    assert all(not c.positive for c in dvwa.build(ctx_for("impossible")).cases)
-    with pytest.raises(KeyBuildError, match="variant"):
-        dvwa.build(ctx_for("extreme"))
+    assert low.cases[0].category == "SQL Injection" and low.cases[0].cwes == (89,)
+    assert all(
+        not c.positive for c in dvwa.build(ctx_for("impossible", False, modules=table)).cases
+    )
+    with pytest.raises(KeyBuildError, match="positive"):
+        dvwa.build(ctx_for("extreme", modules=table))
+    with pytest.raises(KeyBuildError, match="not found"):
+        dvwa.build(ctx_for("low", True))
     (tmp_path / "vulnerabilities" / "newthing" / "source").mkdir(parents=True)
     with pytest.raises(KeyBuildError, match="without a frozen label"):
-        dvwa.build(ctx_for("low"))
+        dvwa.build(ctx_for("low", True, modules=table))
 
 
 def test_documented_list_clean_variant_keeps_only_toggled(tmp_path: Path, ctx_for: Ctx) -> None:
@@ -161,8 +167,6 @@ def test_documented_list_requires_evidence_and_source(tmp_path: Path, ctx_for: C
 
 
 def test_vampi_answer_key_in_suite_builds() -> None:
-    from conftest import SUITE_ROOT
-
     items = SUITE_ROOT / "targets" / "vampi" / "answer_key.yaml"
     ctx = KeyContext("vampi", SUITE_ROOT, Variant("clean", False), "c" * 40, {"items": str(items)})
     assert len(documented.build(ctx).cases) == 6

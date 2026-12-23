@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from conftest import write
-from itsuite import apt_pin
+from insidia_bench.setup import apt_pin
 
 TS = "20261119T000000Z"
 BASES = {"debian:bullseye-slim": "sha256:" + "a" * 64, "nginx:latest": "sha256:" + "b" * 64}
@@ -103,9 +103,9 @@ def test_pip_pins_hold_every_pip_install_in_the_stage() -> None:
     )
     assert out[2] == (
         "RUN printf '%s\\n' 'langchain==0.3.26' 'python-dotenv==1.1.1'"
-        " > /etc/itsuite-pip-constraints.txt"
+        " > /etc/ibench-pip-constraints.txt"
     )
-    assert out[3] == "ENV PIP_CONSTRAINT=/etc/itsuite-pip-constraints.txt"
+    assert out[3] == "ENV PIP_CONSTRAINT=/etc/ibench-pip-constraints.txt"
     assert out[4] == "RUN apt-get update && apt-get install -y curl"
     nginx = out.index("FROM nginx")
     assert not any("PIP_CONSTRAINT" in line for line in out[nginx:])  # no pip in that stage

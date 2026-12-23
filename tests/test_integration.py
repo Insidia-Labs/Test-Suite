@@ -1,6 +1,6 @@
 """Real runs: real targets, real tools, real Docker. Opt in with
 
-    uv run itsuite tools install bandit
+    uv run ibench tools install bandit
     uv run pytest -m integration --no-cov
 
 The unit tests fake Docker, git and every tool; these check the pieces fit together.
@@ -16,10 +16,12 @@ from pathlib import Path
 import pytest
 
 from conftest import SUITE_ROOT, write
-from itsuite.catalog import load_catalog
-from itsuite.enums import Mode, OutputFormat
-from itsuite.models import ToolMode, ToolSpec
-from itsuite.orchestrate import RunRequest, SuitePaths, docker_available, run
+from insidia_bench.catalog.load import load_catalog
+from insidia_bench.catalog.models import ToolMode, ToolSpec
+from insidia_bench.enums import Mode, OutputFormat
+from insidia_bench.paths import SuitePaths
+from insidia_bench.run.docker_ops import docker_available
+from insidia_bench.run.pipeline import RunRequest, run
 
 pytestmark = pytest.mark.integration
 CATALOG = load_catalog(SUITE_ROOT)
@@ -27,7 +29,7 @@ CATALOG = load_catalog(SUITE_ROOT)
 
 @pytest.fixture
 def suite(tmp_path: Path) -> SuitePaths:
-    for name in ("catalog", "adapters", "targets", "profiles", "adjudications"):
+    for name in ("targets", "tools", "models", "profiles"):
         (tmp_path / name).symlink_to(SUITE_ROOT / name)
     (tmp_path / ".cache").mkdir()
     for name in ("src", "tools", "prepared"):
@@ -38,7 +40,7 @@ def suite(tmp_path: Path) -> SuitePaths:
 
 def test_bandit_reproduces_its_published_owasp_benchmark_python_score(suite: SuitePaths) -> None:
     if not (SUITE_ROOT / ".cache" / "tools" / "bin" / "bandit").exists():
-        pytest.skip("install it first: uv run itsuite tools install bandit")
+        pytest.skip("install it first: uv run ibench tools install bandit")
     request = RunRequest(
         CATALOG.tools["bandit"], CATALOG.targets["owasp-benchmark-python"], Mode.SAST
     )
@@ -92,5 +94,5 @@ def test_a_live_target_starts_isolated_answers_and_is_torn_down(
 
 
 def _project(run_dir: Path) -> str:
-    """The compose project name the harness gives a run's target (orchestrate._start_live)."""
-    return "its-" + re.sub(r"[^a-z0-9]+", "-", run_dir.name.lower())[-40:].strip("-")
+    """The compose project name the harness gives a run's target (pipeline._start_live)."""
+    return "ibench-" + re.sub(r"[^a-z0-9]+", "-", run_dir.name.lower())[-40:].strip("-")

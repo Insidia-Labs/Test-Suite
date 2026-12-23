@@ -9,19 +9,20 @@ from typing import Any
 import pytest
 
 from conftest import SUITE_ROOT
-from itsuite import cli, lock
-from itsuite.catalog import load_catalog
-from itsuite.lock import Pin
+from insidia_bench import cli
+from insidia_bench.catalog.load import load_catalog
+from insidia_bench.setup import suite_lock
+from insidia_bench.setup.suite_lock import Pin
 
 CATALOG = load_catalog(SUITE_ROOT)
 
 
 def _refs(kind: str) -> set[str]:
-    return {p.ref for p in lock.collect(CATALOG, SUITE_ROOT) if p.kind == kind}
+    return {p.ref for p in suite_lock.collect(CATALOG, SUITE_ROOT) if p.kind == kind}
 
 
 def test_collect_finds_pins_in_the_catalog_files_and_code() -> None:
-    pins = lock.collect(CATALOG, SUITE_ROOT)
+    pins = suite_lock.collect(CATALOG, SUITE_ROOT)
     assert pins == sorted(set(pins))
     git = _refs("git")
     assert any(r.startswith("https://github.com/digininja/DVWA") and "@" in r for r in git)
@@ -42,22 +43,22 @@ def test_collect_finds_pins_in_the_catalog_files_and_code() -> None:
 
 
 def test_repo_lock_file_is_up_to_date() -> None:
-    assert lock.stale(SUITE_ROOT, lock.collect(CATALOG, SUITE_ROOT)) == []
+    assert suite_lock.stale(SUITE_ROOT, suite_lock.collect(CATALOG, SUITE_ROOT)) == []
 
 
 def test_write_then_stale_reports_added_and_removed_pins(tmp_path: Path) -> None:
     pins = [Pin("pypi", "a==1", "tool x"), Pin("image", "b:1@sha256:" + "0" * 64, "harness")]
-    assert lock.stale(tmp_path, pins) == [f"{lock.LOCK_FILE} is missing"]
-    digest = lock.write(tmp_path, pins)
-    document = json.loads((tmp_path / lock.LOCK_FILE).read_text())
+    assert suite_lock.stale(tmp_path, pins) == [f"{suite_lock.LOCK_FILE} is missing"]
+    digest = suite_lock.write(tmp_path, pins)
+    document = json.loads((tmp_path / suite_lock.LOCK_FILE).read_text())
     assert document["digest"] == digest and len(document["pins"]) == 2
-    assert lock.stale(tmp_path, pins) == []
+    assert suite_lock.stale(tmp_path, pins) == []
     changed = [pins[0], Pin("pypi", "a==2", "tool x")]
-    assert lock.stale(tmp_path, changed) == [
+    assert suite_lock.stale(tmp_path, changed) == [
         "+ pypi a==2 (tool x)",
         f"- image b:1@sha256:{'0' * 64} (harness)",
     ]
-    assert lock.write(tmp_path, changed) != digest
+    assert suite_lock.write(tmp_path, changed) != digest
 
 
 class Git:
@@ -75,17 +76,17 @@ class Git:
 
 def test_git_pin_check_tells_missing_from_unreachable() -> None:
     pin = Pin("git", "https://github.com/o/r.git@" + "a" * 40, "target r")
-    assert lock.check_git(pin, Git(0)) == ("ok", "")
+    assert suite_lock.check_git(pin, Git(0)) == ("ok", "")
     assert (
-        lock.check_git(pin, Git(128, "fatal: remote error: upload-pack: not our ref"))[0]
+        suite_lock.check_git(pin, Git(128, "fatal: remote error: upload-pack: not our ref"))[0]
         == "missing"
     )
     assert (
-        lock.check_git(pin, Git(128, "fatal: unable to access: Could not resolve host"))[0]
+        suite_lock.check_git(pin, Git(128, "fatal: unable to access: Could not resolve host"))[0]
         == "error"
     )
     runner = Git(0)
-    lock.check_git(pin, runner)
+    suite_lock.check_git(pin, runner)
     fetch = next(c for c in runner.calls if "fetch" in c)
     assert fetch[-2:] == ["https://github.com/o/r.git", "a" * 40] and "--depth=1" in fetch
 
@@ -97,14 +98,17 @@ def test_http_based_checks_map_status_codes(monkeypatch: pytest.MonkeyPatch) -> 
         asked.append(url)
         return {"missing": 404, "down": 503}.get(url.rsplit("/", 2)[-2], 200)
 
-    monkeypatch.setattr(lock, "http_status", status)
-    assert lock.check_pypi(Pin("pypi", "bandit[sarif]==1.9.4", "tool")) == ("ok", "")
+    monkeypatch.setattr(suite_lock, "http_status", status)
+    assert suite_lock.check_pypi(Pin("pypi", "bandit[sarif]==1.9.4", "tool")) == ("ok", "")
     assert asked[-1] == "https://pypi.org/pypi/bandit/1.9.4/json"
-    assert lock.check_pypi(Pin("pypi", "x==missing", "t"))[0] == "missing"
-    assert lock.check_hf_model(Pin("hf-model", "Qwen/Q@" + "b" * 40, "m")) == ("ok", "")
+    assert suite_lock.check_pypi(Pin("pypi", "x==missing", "t"))[0] == "missing"
+    assert suite_lock.check_hf_model(Pin("hf-model", "Qwen/Q@" + "b" * 40, "m")) == ("ok", "")
     assert asked[-1] == "https://huggingface.co/api/models/Qwen/Q/revision/" + "b" * 40
-    assert lock.check_archive(Pin("archive", "https://x/down/f.zip", "t", "c" * 64))[0] == "error"
-    assert lock.check_apt_snapshot(Pin("apt-snapshot", "20261119T000000Z", "t")) == ("ok", "")
+    assert (
+        suite_lock.check_archive(Pin("archive", "https://x/down/f.zip", "t", "c" * 64))[0]
+        == "error"
+    )
+    assert suite_lock.check_apt_snapshot(Pin("apt-snapshot", "20261119T000000Z", "t")) == ("ok", "")
     assert asked[-1] == "http://snapshot.debian.org/archive/debian/20261119T000000Z/"
 
 
@@ -113,16 +117,16 @@ def test_image_pin_check_uses_the_registry() -> None:
         return lambda argv, **k: subprocess.CompletedProcess(argv, code, "", err)
 
     pin = Pin("image", "a/b:1@sha256:" + "d" * 64, "tool")
-    assert lock.check_image(pin, runner(0)) == ("ok", "")
-    assert lock.check_image(pin, runner(1, "ERROR: a/b: not found"))[0] == "missing"
-    assert lock.check_image(pin, runner(1, "ERROR: dial tcp: i/o timeout"))[0] == "error"
+    assert suite_lock.check_image(pin, runner(0)) == ("ok", "")
+    assert suite_lock.check_image(pin, runner(1, "ERROR: a/b: not found"))[0] == "missing"
+    assert suite_lock.check_image(pin, runner(1, "ERROR: dial tcp: i/o timeout"))[0] == "error"
 
 
 def test_check_online_reports_only_problems() -> None:
     pins = [Pin("pypi", "a==1", "t"), Pin("pypi", "b==1", "t"), Pin("image", "c", "t")]
     answers = {"a==1": ("ok", ""), "b==1": ("missing", "404"), "c": ("error", "timeout")}
     checkers = {kind: (lambda pin: answers[pin.ref]) for kind in ("pypi", "image")}
-    problems = lock.check_online(pins, checkers, workers=2)
+    problems = suite_lock.check_online(pins, checkers, workers=2)
     assert [(p.pin.ref, p.status) for p in problems] == [("b==1", "missing"), ("c", "error")]
 
 
@@ -132,9 +136,9 @@ def test_cli_lock_writes_and_checks(
     import shutil
 
     root = tmp_path / "suite"
-    for folder in ("catalog", "profiles", "targets", "adapters"):
+    for folder in ("targets", "tools", "models", "profiles"):
         shutil.copytree(SUITE_ROOT / folder, root / folder)
-    monkeypatch.setenv("ITS_ROOT", str(root))
+    monkeypatch.setenv("IBENCH_ROOT", str(root))
     assert cli.main(["lock", "--check"]) == 1
     assert "is missing" in capsys.readouterr().out
     assert cli.main(["lock"]) == 0

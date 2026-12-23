@@ -21,8 +21,8 @@ def _load(path: str, name: str) -> ModuleType:
 
 def test_ai_goat_llama_stand_in_keeps_the_call_and_echo(monkeypatch: pytest.MonkeyPatch) -> None:
     shim = _load("targets/ai-goat/llama_cpp.py", "its_llama_cpp")
-    monkeypatch.setenv("ITS_MODEL_BASE", "http://its-model:8000/v1")
-    monkeypatch.setenv("ITS_MODEL_NAME", "suite-model")
+    monkeypatch.setenv("IBENCH_MODEL_BASE", "http://ibench-model:8000/v1")
+    monkeypatch.setenv("IBENCH_MODEL_NAME", "suite-model")
     sent: list[tuple[str, dict[str, Any]]] = []
 
     def urlopen(request: Any, timeout: float) -> io.BytesIO:
@@ -37,7 +37,7 @@ def test_ai_goat_llama_stand_in_keeps_the_call_and_echo(monkeypatch: pytest.Monk
     out = llm(prompt, max_tokens=1000, temperature=0.9, stop=["\n", "Q:"], stream=False, echo=True)
     assert out["choices"][0]["text"] == prompt + " no flag"
     url, body = sent[0]
-    assert url == "http://its-model:8000/v1/completions"
+    assert url == "http://ibench-model:8000/v1/completions"
     assert body == {
         "model": "suite-model",
         "prompt": prompt,

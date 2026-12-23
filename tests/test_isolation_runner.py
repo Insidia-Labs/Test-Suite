@@ -8,20 +8,9 @@ from typing import Any
 
 import pytest
 
-from itsuite import docker_ops
-from itsuite.enums import RunStatus
-from itsuite.isolation import (
-    EDGE_NETWORK,
-    GATEWAY_IMAGE,
-    IsolationError,
-    auto_exposes,
-    container_port,
-    isolate,
-    target_networks,
-    violations,
-)
-from itsuite.models import Expose
-from itsuite.runner import (
+from insidia_bench.catalog.models import Expose
+from insidia_bench.enums import RunStatus
+from insidia_bench.process import (
     AdapterError,
     ExecResult,
     clean_env,
@@ -29,6 +18,17 @@ from itsuite.runner import (
     final_status,
     render_command,
 )
+from insidia_bench.run import docker_ops
+from insidia_bench.run.isolation import (
+    EDGE_NETWORK,
+    IsolationError,
+    auto_exposes,
+    container_port,
+    isolate,
+    target_networks,
+    violations,
+)
+from insidia_bench.setup.images import GATEWAY_IMAGE
 
 XBOW_LIKE = {
     "services": {
@@ -116,7 +116,7 @@ def test_isolate_makes_networks_internal_and_adds_gateway() -> None:
     assert web["environment"] == {"A": "1", "B": "", "vulnerable": "0"}
     assert out["services"]["db"]["build"] == {"context": "./mysql", "args": {"FLAG": "FLAG{x}"}}
     assert out["services"]["db"]["expose"] == ["3306"]  # "3306:3306" normalized
-    gateway = out["services"]["its-gateway-web-80"]
+    gateway = out["services"]["ibench-gateway-web-80"]
     assert gateway["image"] == GATEWAY_IMAGE
     assert gateway["ports"] == ["127.0.0.1:41234:80"]
     assert gateway["networks"] == ["default", EDGE_NETWORK]
@@ -130,7 +130,7 @@ def test_isolate_named_networks_and_unknown_service() -> None:
     spec = {"services": {"app": {"networks": ["dvwa"]}}, "networks": {"dvwa": None}}
     out = isolate(spec, {Expose("app", 80): 1})
     assert out["networks"]["dvwa"] == {"internal": True}
-    assert out["services"]["its-gateway-app-80"]["networks"] == ["dvwa", EDGE_NETWORK]
+    assert out["services"]["ibench-gateway-app-80"]["networks"] == ["dvwa", EDGE_NETWORK]
     assert target_networks(out, "p") == ["p_dvwa"]
     with pytest.raises(IsolationError, match="not in the compose file"):
         isolate(spec, {Expose("ghost", 1): 2})
@@ -167,11 +167,11 @@ class FakeRunner:
 
 
 def test_compose_project_argv_and_errors(tmp_path: Path) -> None:
-    project = docker_ops.ComposeProject("its-x", tmp_path / "c.yml", tmp_path)
+    project = docker_ops.ComposeProject("ibench-x", tmp_path / "c.yml", tmp_path)
     runner = FakeRunner([0, 0])
     docker_ops.compose_up(project, runner)
     docker_ops.compose_down(project, runner)
-    assert runner.calls[0][:4] == ["docker", "compose", "-p", "its-x"]
+    assert runner.calls[0][:4] == ["docker", "compose", "-p", "ibench-x"]
     assert runner.calls[0][-4:] == ["up", "-d", "--build", "--wait"]
     assert "down" in runner.calls[1] and "-v" in runner.calls[1]
     with pytest.raises(docker_ops.DockerError, match="boom"):
@@ -222,9 +222,9 @@ def test_render_command_fills_each_argument() -> None:
 def test_clean_env_drops_everything_else(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "nope")
     monkeypatch.setenv("MODEL_KEY", "yes")
-    env = clean_env(["MODEL_KEY"], {"ITS_OUT_DIR": "/o"})
+    env = clean_env(["MODEL_KEY"], {"IBENCH_OUT_DIR": "/o"})
     assert "AWS_SECRET_ACCESS_KEY" not in env and env["MODEL_KEY"] == "yes"
-    assert env["ITS_OUT_DIR"] == "/o"
+    assert env["IBENCH_OUT_DIR"] == "/o"
 
 
 def test_execute_statuses(tmp_path: Path) -> None:
@@ -296,9 +296,9 @@ def test_wait_tcp_needs_a_greeting() -> None:
 
 def test_model_probe_runs_on_the_edge_network() -> None:
     runner = FakeRunner([0, 28])
-    assert docker_ops.model_reachable("its-p_its-edge", "172.17.0.1", 8000, runner)
-    assert not docker_ops.model_reachable("its-p_its-edge", "172.17.0.1", 8000, runner)
-    assert runner.calls[0][:5] == ["docker", "run", "--rm", "--network", "its-p_its-edge"]
+    assert docker_ops.model_reachable("ibench-p_ibench-edge", "172.17.0.1", 8000, runner)
+    assert not docker_ops.model_reachable("ibench-p_ibench-edge", "172.17.0.1", 8000, runner)
+    assert runner.calls[0][:5] == ["docker", "run", "--rm", "--network", "ibench-p_ibench-edge"]
     assert runner.calls[0][-1] == "http://172.17.0.1:8000/v1/models"
     with pytest.raises(docker_ops.DockerError, match="could not run"):
-        docker_ops.model_reachable("its-p_its-edge", "172.17.0.1", 8000, FakeRunner([125]))
+        docker_ops.model_reachable("ibench-p_ibench-edge", "172.17.0.1", 8000, FakeRunner([125]))

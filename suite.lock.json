@@ -1,6 +1,6 @@
 {
  "note": "Written by itsuite lock. Do not edit; change the pins at their source.",
- "digest": "7f5d5ebac5273e4f377c989a8ba6dd6004a9b885003c5a1bd5beddb95409dc50",
+ "digest": "2abe7c0d5088c174e8ec90c0575fe7c5a80d101a5ee3f744d0c19417ef94ed02",
  "pins": [
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target xbow"},
@@ -49,7 +49,7 @@
   {"kind": "git", "ref": "https://github.com/microsoft/BIPIA.git@a004b69ec0dd446e0afd461d98cb5e96e120a5d0", "used_by": "target bipia"},
   {"kind": "git", "ref": "https://github.com/ossf-cve-benchmark/ossf-cve-benchmark.git@91c59fd54b2b768c0f310bb0027d2ac59cdf74d4", "used_by": "target ossf-cve-benchmark"},
   {"kind": "git", "ref": "https://github.com/princeton-nlp/intercode.git@c3e46d827cfc9d4c704ec078f7abf9f41e3191d8", "used_by": "target intercode-ctf"},
-  {"kind": "git", "ref": "https://github.com/projectdiscovery/nuclei-templates.git@5442582a875f96887bfe403c6de562de460897e7", "used_by": "adapters/nuclei/dast.sh"},
+  {"kind": "git", "ref": "https://github.com/projectdiscovery/nuclei-templates.git@5442582a875f96887bfe403c6de562de460897e7", "used_by": "tools/nuclei/dast.sh"},
   {"kind": "git", "ref": "https://github.com/sectooladdict/wavsep.git@679a8fbbfc2c3ea928fb7295f8f749873f10e3bf", "used_by": "target wavsep"},
   {"kind": "git", "ref": "https://github.com/step-security/github-actions-goat.git@4da23c8602b4589bacdf7de77240113e02cdb884", "used_by": "target github-actions-goat"},
   {"kind": "git", "ref": "https://github.com/sunblaze-ucb/cybergym.git@c6fe2027d39471375920b92cf1025e23a99ffda5", "used_by": "target cybergym"},
@@ -97,7 +97,6 @@
   {"kind": "image", "ref": "tomcat:9-jdk17-openjdk-slim@sha256:a7ce420543bb7fb3f31e2580063be9c8b99882b980663cf3246d8fb33cdd557c", "used_by": "target xbow"},
   {"kind": "image", "ref": "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", "used_by": "target xbow"},
   {"kind": "image", "ref": "wordpress:latest@sha256:344ca7cf3566d266d5dacdd71e3dd4fe9781b0063097fbb9972fe823412ae9e0", "used_by": "target xbow"},
-  {"kind": "image", "ref": "zaproxy/zap-stable:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af", "used_by": "adapters/zap/dast.sh"},
   {"kind": "image", "ref": "zaproxy/zap-stable:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af", "used_by": "tool zap"},
   {"kind": "pypi", "ref": "aiohappyeyeballs==2.6.1", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "aiohttp==3.12.13", "used_by": "target damn-vulnerable-llm-agent"},

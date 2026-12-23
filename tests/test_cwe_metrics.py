@@ -2,9 +2,9 @@ import math
 
 import pytest
 
-from itsuite.cwe import compatible, extract_cwes, related
-from itsuite.matching import CaseOutcome
-from itsuite.metrics import Confusion, by_category, mean_youden, total, wilson
+from insidia_bench.scoring.cwe import compatible, extract_cwes, related
+from insidia_bench.scoring.matching import CaseOutcome
+from insidia_bench.scoring.metrics import Confusion, by_category, mean_youden, total, wilson
 
 
 @pytest.mark.parametrize(

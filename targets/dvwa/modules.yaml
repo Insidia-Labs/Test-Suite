@@ -1,0 +1,23 @@
+# DVWA's modules: the folder under vulnerabilities/, DVWA's own title for it, and the
+# CWEs that title names. Frozen with the suite: a module DVWA adds that isn't listed
+# here fails the key build, so an update can't add unlabelled cases.
+modules:
+  api: {title: API Security, cwes: [284, 285, 639, 862, 863, 915]}
+  authbypass: {title: Authorisation Bypass, cwes: [284, 285, 639, 862, 863]}
+  bac: {title: Broken Access Control, cwes: [284, 285, 639, 862, 863]}
+  brute: {title: Brute Force, cwes: [307]}
+  captcha: {title: Insecure CAPTCHA, cwes: [804]}
+  cryptography: {title: Cryptography Problems, cwes: [326, 327]}
+  csp: {title: Content Security Policy (CSP) Bypass, cwes: [693, 79]}
+  csrf: {title: Cross Site Request Forgery (CSRF), cwes: [352]}
+  exec: {title: Command Injection, cwes: [78]}
+  fi: {title: File Inclusion, cwes: [98, 22]}
+  javascript: {title: JavaScript Attacks, cwes: [602]}
+  open_redirect: {title: Open HTTP Redirect, cwes: [601]}
+  sqli: {title: SQL Injection, cwes: [89]}
+  sqli_blind: {title: SQL Injection (Blind), cwes: [89]}
+  upload: {title: File Upload, cwes: [434]}
+  weak_id: {title: Weak Session IDs, cwes: [330, 331]}
+  xss_d: {title: DOM Based Cross Site Scripting (XSS), cwes: [79]}
+  xss_r: {title: Reflected Cross Site Scripting (XSS), cwes: [79]}
+  xss_s: {title: Stored Cross Site Scripting (XSS), cwes: [79]}

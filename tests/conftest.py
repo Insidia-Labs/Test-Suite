@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from itsuite.keys.base import KeyContext
-from itsuite.models import Variant
+from insidia_bench.catalog.models import Variant
+from insidia_bench.keys.base import KeyContext
 
 SUITE_ROOT = Path(__file__).resolve().parents[1]
 

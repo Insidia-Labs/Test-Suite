@@ -5,9 +5,9 @@ from pathlib import Path
 from typing import Any
 
 from conftest import SUITE_ROOT, write
-from itsuite import scorecard
-from itsuite.catalog import load_catalog
-from itsuite.enums import ScoreGrouping
+from insidia_bench.catalog.load import load_catalog
+from insidia_bench.enums import ScoreGrouping
+from insidia_bench.report import scorecard
 
 CATALOG = load_catalog(SUITE_ROOT)
 

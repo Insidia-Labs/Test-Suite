@@ -6,10 +6,15 @@ from pathlib import Path
 import pytest
 
 from conftest import result, sarif, write
-from itsuite.enums import OutputFormat
-from itsuite.findings import Finding, FindingsError, load_findings, parse_sarif, parse_trufflehog
-from itsuite.keys.base import AnswerKey, Case, Location
-from itsuite.matching import (
+from insidia_bench.enums import OutputFormat
+from insidia_bench.keys.base import AnswerKey, Case, Location
+from insidia_bench.scoring.findings import (
+    Finding,
+    FindingsError,
+    load_findings,
+    parse_sarif,
+)
+from insidia_bench.scoring.matching import (
     MatchParams,
     match_findings,
     normalize_path,
@@ -51,21 +56,6 @@ def test_sarif_logical_locations_and_result_tags(tmp_path: Path) -> None:
 def test_sarif_errors(tmp_path: Path, body: str) -> None:
     with pytest.raises(FindingsError):
         parse_sarif(write(tmp_path, "r.sarif", body))
-
-
-def test_trufflehog_jsonl(tmp_path: Path) -> None:
-    line = {
-        "DetectorName": "AWS",
-        "Verified": False,
-        "SourceMetadata": {"Data": {"Filesystem": {"file": "./data/x.py", "line": 4}}},
-    }
-    path = write(tmp_path, "r.jsonl", json.dumps(line) + "\n\n")
-    found = load_findings(path, OutputFormat.TRUFFLEHOG)
-    assert found == [Finding("AWS", (798,), "data/x.py", 4, 4, message="unverified")]
-    with pytest.raises(FindingsError):
-        parse_trufflehog(write(tmp_path, "bad.jsonl", "{oops\n"))
-    with pytest.raises(FindingsError, match="importer"):
-        load_findings(path, OutputFormat.UPSTREAM_JSONL)
 
 
 def _token_key(*cases: Case) -> AnswerKey:
@@ -166,7 +156,7 @@ def test_sarif_skips_passes_and_suppressed_results(tmp_path: Path) -> None:
 
 
 def test_sarif_malformed_and_incomplete(tmp_path: Path) -> None:
-    from itsuite.findings import sarif_incomplete
+    from insidia_bench.scoring.findings import sarif_incomplete
 
     bad = json.dumps({"runs": [{"tool": "not-a-dict", "results": [{"ruleId": "x"}]}]})
     with pytest.raises(FindingsError, match="malformed"):
@@ -183,9 +173,14 @@ def test_sarif_malformed_and_incomplete(tmp_path: Path) -> None:
     assert sarif_incomplete(write(tmp_path, "inc.sarif", json.dumps(doc)))
     assert not sarif_incomplete(write(tmp_path, "ok.sarif", sarif([])))
     assert not sarif_incomplete(tmp_path / "missing.sarif")
-    (tmp_path / "bin.jsonl").write_bytes(b"\xff\xfe\x00")
+    (tmp_path / "bin.sarif").write_bytes(b"\xff\xfe\x00")
     with pytest.raises(FindingsError, match="not readable"):
-        parse_trufflehog(tmp_path / "bin.jsonl")
+        parse_sarif(tmp_path / "bin.sarif")
+
+
+def test_only_sarif_is_read_as_findings(tmp_path: Path) -> None:
+    with pytest.raises(FindingsError, match="importer"):
+        load_findings(write(tmp_path, "r.jsonl", "{}\n"), OutputFormat.UPSTREAM_JSONL)
 
 
 def test_file_wide_finding_counts_at_its_first_line_only() -> None:
@@ -214,7 +209,7 @@ def test_finding_goes_to_the_nearest_case() -> None:
 
 
 def test_bare_file_names_and_unresolved_paths() -> None:
-    from itsuite.matching import unresolved_path
+    from insidia_bench.scoring.matching import unresolved_path
 
     assert not same_file("src/main/A.java", "A.java")
     assert same_file("src/main/A.java", "main/A.java")
@@ -222,27 +217,3 @@ def test_bare_file_names_and_unresolved_paths() -> None:
     assert unresolved_path("/somewhere/else/A.java", ["/view"])
     assert not unresolved_path("/view/A.java", ["/view"])
     assert not unresolved_path("src/A.java", ["/view"])
-
-
-def test_nuclei_jsonl_carries_url_and_cwe(tmp_path: Path) -> None:
-    lines = [
-        {
-            "template-id": "http-missing-security-headers",
-            "matcher-name": "x-frame-options",
-            "matched-at": "http://127.0.0.1:9/",
-            "info": {
-                "name": "Missing headers",
-                "severity": "info",
-                "classification": {"cwe-id": ["cwe-693"]},
-            },
-        },
-        {"template-id": "tech-detect", "matched-at": "http://127.0.0.1:9/app", "info": {}},
-    ]
-    path = write(tmp_path, "r.jsonl", "\n".join(json.dumps(x) for x in lines) + "\n")
-    found = load_findings(path, OutputFormat.NUCLEI)
-    assert found[0].rule == "http-missing-security-headers:x-frame-options"
-    assert found[0].cwes == (693,) and found[0].url == "http://127.0.0.1:9/"
-    assert found[1].cwes == () and found[1].url.endswith("/app")
-    assert load_findings(write(tmp_path, "empty.jsonl", ""), OutputFormat.NUCLEI) == []
-    with pytest.raises(FindingsError, match="not a Nuclei result"):
-        load_findings(write(tmp_path, "bad.jsonl", "[1,2]\n"), OutputFormat.NUCLEI)

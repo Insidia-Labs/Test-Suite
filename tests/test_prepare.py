@@ -8,10 +8,10 @@ from typing import Any
 import pytest
 
 from conftest import write
-from itsuite import prepare
-from itsuite.catalog import parse_prepare
-from itsuite.enums import Contamination, Level
-from itsuite.models import CatalogError, Prepare, Source, TargetSpec
+from insidia_bench.catalog.load import parse_prepare
+from insidia_bench.catalog.models import CatalogError, Prepare, Source, TargetSpec
+from insidia_bench.enums import Contamination, Level
+from insidia_bench.setup import target_setup
 
 IMAGE = "python:3.11@sha256:" + "0" * 64
 
@@ -63,34 +63,35 @@ def test_prepare_runs_on_a_copy_and_keeps_outputs(src: Path, tmp_path: Path) -> 
         write(work, "tmp/clone/file", "big")
 
     target = _target(Prepare(IMAGE, "python download.py", ("data",), ("tmp",), network=True))
-    dest = prepare.run(target, src, tmp_path / "cache", _fake(effect))
+    dest = target_setup.run(target, src, tmp_path / "cache", _fake(effect))
     assert (dest / "data/x/1.c").exists() and not (dest / "tmp").exists()
     assert not (dest / ".git").exists() and not (src / "data").exists()
-    assert prepare.is_prepared(tmp_path / "cache", target)
+    assert target_setup.is_prepared(tmp_path / "cache", target)
     assert (
-        prepare.run(target, src, tmp_path / "cache", _fake(lambda w: pytest.fail("reran"))) == dest
+        target_setup.run(target, src, tmp_path / "cache", _fake(lambda w: pytest.fail("reran")))
+        == dest
     )
 
 
 def test_prepare_refuses_changed_metadata_and_missing_outputs(src: Path, tmp_path: Path) -> None:
     spec = Prepare(IMAGE, "x", ("data",))
-    with pytest.raises(prepare.PrepareError, match="changed or removed"):
-        prepare.run(
+    with pytest.raises(target_setup.PrepareError, match="changed or removed"):
+        target_setup.run(
             _target(spec),
             src,
             tmp_path / "c1",
             _fake(lambda w: (w / "meta/a.csv").write_text("Id,GroundTruth\n1,F\n")),
         )
-    with pytest.raises(prepare.PrepareError, match="didn't create"):
-        prepare.run(_target(spec), src, tmp_path / "c2", _fake(lambda w: None))
-    with pytest.raises(prepare.PrepareError, match="exited 2"):
-        prepare.run(_target(spec), src, tmp_path / "c3", _fake(lambda w: None, code=2))
-    assert not prepare.is_prepared(tmp_path / "c1", _target(spec))
+    with pytest.raises(target_setup.PrepareError, match="didn't create"):
+        target_setup.run(_target(spec), src, tmp_path / "c2", _fake(lambda w: None))
+    with pytest.raises(target_setup.PrepareError, match="exited 2"):
+        target_setup.run(_target(spec), src, tmp_path / "c3", _fake(lambda w: None, code=2))
+    assert not target_setup.is_prepared(tmp_path / "c1", _target(spec))
 
 
 def test_container_command_and_no_prepare(src: Path, tmp_path: Path) -> None:
-    argv = prepare._container(Prepare(IMAGE, "make data", ("data",)), tmp_path)
+    argv = target_setup._container(Prepare(IMAGE, "make data", ("data",)), tmp_path)
     assert argv[argv.index("--network") + 1] == "none" and argv[-3:-1] == ["sh", "-c"]
     assert argv[-1].startswith("make data && chown -R ")
-    assert prepare.run(_target(None), src, tmp_path) == src
-    assert prepare.is_prepared(tmp_path, _target(None))
+    assert target_setup.run(_target(None), src, tmp_path) == src
+    assert target_setup.is_prepared(tmp_path, _target(None))

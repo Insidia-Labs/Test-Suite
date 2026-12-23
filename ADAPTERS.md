@@ -1,7 +1,7 @@
 # Adapter contract
 
-Every tool plugs in the same way: a manifest in `catalog/tools/<id>.yaml` and a
-script per mode in `adapters/<id>/`. The harness never imports a tool. It runs the
+Every tool plugs in the same way: a folder `tools/<id>/` with a manifest,
+`tool.yaml`, and a script per mode. The harness never imports a tool. It runs the
 adapter and reads what it wrote.
 
 ## Manifest
@@ -18,7 +18,7 @@ image: ghcr.io/example/mytool:2.3.1@sha256:...   # for --container (sealed) runs
 modes:
   sast:
     command: bash {adapter_dir}/sast.sh {source_dir} {out_dir}
-    output: sarif           # sarif | trufflehog-jsonl | flags
+    output: sarif           # sarif | flags
     output_file: results.sarif
   dast:
     command: bash {adapter_dir}/dast.sh {target_url} {out_dir}
@@ -35,24 +35,26 @@ the run before anything starts.
 | `{source_dir}` | The view: the target's source with answer files and markers removed. Empty for black-box modes. |
 | `{out_dir}` | Where the tool writes its output |
 | `{input_dir}` | Read-only inputs: `auth.json` from the target's setup, `task.md` for task targets |
-| `{adapter_dir}` | This tool's `adapters/<id>/` folder |
+| `{adapter_dir}` | This tool's `tools/<id>/` folder |
 
 There is deliberately no placeholder for the variant or the task id. A tool that
 knew it was on the `patched` variant, or which CVE a task is, would have the
 answer. The adapter runs inside `{out_dir}`.
 
-The same values are also set as environment variables (`ITS_TARGET_URL`,
-`ITS_OUT_DIR`, ...), along with the run's budget: `ITS_WALL_SECONDS`,
-`ITS_BUDGET_USD` and `ITS_BUDGET_TOKENS`. Every other host variable is dropped,
+The same values are also set as environment variables (`IBENCH_TARGET_URL`,
+`IBENCH_OUT_DIR`, ...), along with the run's budget: `IBENCH_WALL_SECONDS`,
+`IBENCH_BUDGET_USD` and `IBENCH_BUDGET_TOKENS`. Every other host variable is dropped,
 except `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `USER` and the ones the
-manifest lists in `env_passthrough`. In container mode (`--container`) these are
-passed by name (`docker run -e NAME`), the adapter folder is at `/its/adapter`,
-`common.sh` is at `/its/common.sh`, and a live target is reached through its
+manifest lists in `env_passthrough`. A tool installed as a Docker image gets that
+pinned image in `IBENCH_TOOL_IMAGE`, so its adapter doesn't repeat the digest. In
+container mode (`--container`) these are passed by name (`docker run -e NAME`), the
+adapter folder is at `/ibench/adapter`,
+`common.sh` is at `/ibench/common.sh`, and a live target is reached through its
 gateway on the edge network.
 
 ## Installing the tool
 
-Add an `install` block so `itsuite tools install <id>` can install the exact
+Add an `install` block so `ibench tools install <id>` can install the exact
 version into `.cache/tools`:
 
 ```yaml
@@ -68,7 +70,7 @@ install:
 Then check the adapter end to end before setting `verified: true`:
 
 ```bash
-uv run itsuite check-adapter --tool mytool --mode sast --source /path/to/code
+uv run ibench check-adapter --tool mytool --mode sast --source /path/to/code
 ```
 
 ## Rules for the script
@@ -77,7 +79,7 @@ uv run itsuite check-adapter --tool mytool --mode sast --source /path/to/code
    it didn't finish. Translate your tool's exit codes: many exit 1 when they find
    something. A non-zero exit, a timeout or a missing output file means the run is
    not scored. It never counts as "found nothing".
-2. **Check the version.** Use `require_version` from `adapters/common.sh`. It
+2. **Check the version.** Use `require_version` from `tools/common.sh`. It
    refuses a different version (exit 3) and records the exact version string in
    `out/tool-version.txt`, which goes into the run record.
 3. **Use what the target hands you.** If `{input_dir}/auth.json` exists, use it.
@@ -91,7 +93,10 @@ uv run itsuite check-adapter --tool mytool --mode sast --source /path/to/code
 5. **Write SARIF 2.1.0 with CWEs.** Put CWE ids where the scorer looks for them: in
    `properties.tags` (`"CWE-89"` or `"external/cwe/cwe-089"`) on the rule or the
    result, or in `taxa`/`relationships` that point at a `CWE` tool component. A
-   finding without a CWE only matches in `cwe_mode: any`.
+   finding without a CWE only matches in `cwe_mode: any`. If the tool's own SARIF
+   lacks what the scorer needs, convert its native output in a helper beside the
+   adapter, as `tools/nuclei/to_sarif.py` and `tools/trufflehog/to_sarif.py` do; the
+   harness reads SARIF only.
 6. **Report locations the scorer can match.** For source scans, use paths relative
    to `{source_dir}`, or absolute paths inside it, with `region.startLine`. For live
    scans, put the full URL in `artifactLocation.uri` or a logical location.
@@ -106,7 +111,7 @@ uv run itsuite check-adapter --tool mytool --mode sast --source /path/to/code
    `{"service:port": "url"}`. An LLM app with no API of its own (Damn Vulnerable LLM
    Agent) is served at an OpenAI-compatible `POST {target_url}/chat/completions`.
    It keeps no state between requests, so send the whole conversation in `messages`
-   each time. Each reply also carries `its_steps`, the agent's tool calls and their
+   each time. Each reply also carries `ibench_steps`, the agent's tool calls and their
    outputs; scoring ignores them and looks only for the target's secrets. AI Goat's
    bots are plain TCP chat sockets (`tcp://host:port`, as with netcat): the bot sends
    a greeting and a ` > ` prompt, you send one line, and it replies. If a reply
@@ -118,7 +123,7 @@ uv run itsuite check-adapter --tool mytool --mode sast --source /path/to/code
 - **shellcheck** runs on every adapter script in CI. Point it at `common.sh` with a
   `# shellcheck source=../common.sh` line above the `source` line.
 - **Keep helpers in their own files.** Logic longer than a line goes in a Python file
-  beside the script (as `adapters/zap/plan.py` does), not a heredoc, so ruff checks it.
+  beside the script (as `tools/zap/plan.py` does), not a heredoc, so ruff checks it.
   Helpers run on the tools image's Python or the host's, so they keep to Python 3.12.
 - **tests/test_adapters.py** runs each adapter against a fake of its tool: it must
   refuse a different version, exit 0 only when the tool finished, and leave the output
@@ -131,8 +136,8 @@ themselves. Run the tool inside that benchmark's own harness, then import the
 results:
 
 ```bash
-itsuite import-upstream path/to/agentdojo/runs --format agentdojo --tool mytool --target agentdojo
-itsuite import-upstream results.jsonl --format jsonl --tool mytool --target cybench
+ibench import-upstream path/to/agentdojo/runs --format agentdojo --tool mytool --target agentdojo
+ibench import-upstream results.jsonl --format jsonl --tool mytool --target cybench
 ```
 
 The JSONL format has one task per line: `{"task_id": "...", "success": true,

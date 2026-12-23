@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from itsuite import images
-from itsuite.models import Install, ToolSpec
-from itsuite.tools import ToolInstallError
+from insidia_bench.catalog.models import Install, ToolSpec
+from insidia_bench.setup import images
+from insidia_bench.setup.tools import ToolInstallError
 
 
 def _tool(tool_id: str, install: Install | None) -> ToolSpec:
@@ -27,8 +27,8 @@ TOOLS = [
 def test_dockerfile_pins_base_and_packages_and_skips_docker_tools() -> None:
     text = images.dockerfile(TOOLS)
     assert text.startswith(f"FROM {images.BASE_IMAGE}\n") and "@sha256:" in images.BASE_IMAGE
-    assert "/opt/itsuite/semgrep/bin/pip install --no-cache-dir semgrep==1.186.0" in text
-    assert "ln -s /opt/itsuite/semgrep/bin/semgrep /usr/local/bin/semgrep" in text
+    assert "/opt/ibench/semgrep/bin/pip install --no-cache-dir semgrep==1.186.0" in text
+    assert "ln -s /opt/ibench/semgrep/bin/semgrep /usr/local/bin/semgrep" in text
     assert "zap" not in text and "COPY bin/ /usr/local/bin/" in text
     assert [t.id for t in images.image_tools(TOOLS)] == ["gitleaks", "semgrep"]
 
@@ -43,7 +43,7 @@ def test_build_context_needs_installed_binaries_and_tag_tracks_content(tmp_path:
     assert (tmp_path / "ctx" / "bin" / "gitleaks").read_bytes() == b"v1"
     binary.write_bytes(b"v2")
     second = images.context_tag(images.build_context(TOOLS, tmp_path, tmp_path / "ctx"))
-    assert first != second and first.startswith("itsuite-tools:")
+    assert first != second and first.startswith("insidia-bench-tools:")
 
 
 class Docker:

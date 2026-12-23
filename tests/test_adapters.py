@@ -16,8 +16,9 @@ from types import ModuleType
 import pytest
 
 from conftest import SUITE_ROOT, write
-from itsuite.catalog import load_catalog
-from itsuite.enums import Mode
+from insidia_bench.catalog.load import load_catalog
+from insidia_bench.enums import Mode
+from insidia_bench.scoring.findings import Finding, parse_sarif
 
 CATALOG = load_catalog(SUITE_ROOT)
 SIMPLE = [
@@ -52,7 +53,7 @@ sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
 
 
 def _script(tool: str, mode: Mode) -> Path:
-    return SUITE_ROOT / "adapters" / tool / f"{mode.value}.sh"
+    return SUITE_ROOT / "tools" / tool / f"{mode.value}.sh"
 
 
 def _pinned(script: Path) -> tuple[str, str]:
@@ -75,7 +76,7 @@ def _run(
     env = {
         "PATH": f"{fake.parent}:/usr/bin:/bin",
         "HOME": str(tmp_path),
-        "ITS_OUT_DIR": str(out),
+        "IBENCH_OUT_DIR": str(out),
         "FAKE_VERSION": f"{command} version {version or pinned}",
         "FAKE_EXIT": str(code),
     }
@@ -127,7 +128,7 @@ def _helper(path: str) -> ModuleType:
 
 
 def test_zap_plan_imports_the_openapi_document_every_tool_gets(tmp_path: Path) -> None:
-    plan = _helper("adapters/zap/plan.py").plan
+    plan = _helper("tools/zap/plan.py").plan
     write(tmp_path, "auth.json", json.dumps({"openapi_url": "http://t/openapi.json"}))
     jobs = plan("http://t/", 3600, str(tmp_path))["jobs"]
     assert [j["type"] for j in jobs][:2] == ["openapi", "spider"]
@@ -135,10 +136,50 @@ def test_zap_plan_imports_the_openapi_document_every_tool_gets(tmp_path: Path) -
     assert plan("http://t/", 60, "")["jobs"][0]["type"] == "spider"
 
 
+def _read_back(sarif: dict[str, object], tmp_path: Path) -> list[Finding]:
+    return parse_sarif(write(tmp_path, "r.sarif", json.dumps(sarif)))
+
+
+def test_trufflehog_results_become_sarif_findings(tmp_path: Path) -> None:
+    convert = _helper("tools/trufflehog/to_sarif.py").convert
+    line = {
+        "DetectorName": "AWS",
+        "Verified": False,
+        "SourceMetadata": {"Data": {"Filesystem": {"file": "./data/x y%.py", "line": 4}}},
+    }
+    found = _read_back(convert([json.dumps(line), ""]), tmp_path)
+    assert found == [Finding("AWS", (798,), "data/x y%.py", 4, 4, message="unverified")]
+
+
+def test_nuclei_results_become_sarif_findings_with_url_and_cwe(tmp_path: Path) -> None:
+    convert = _helper("tools/nuclei/to_sarif.py").convert
+    lines = [
+        {
+            "template-id": "http-missing-security-headers",
+            "matcher-name": "x-frame-options",
+            "matched-at": "http://127.0.0.1:9/",
+            "info": {
+                "name": "Missing headers",
+                "severity": "high",
+                "classification": {"cwe-id": ["cwe-693"]},
+            },
+        },
+        {"template-id": "tech-detect", "matched-at": "http://127.0.0.1:9/app", "info": {}},
+    ]
+    found = _read_back(convert([json.dumps(x) for x in lines]), tmp_path)
+    assert found[0].rule == "http-missing-security-headers:x-frame-options"
+    assert found[0].cwes == (693,) and found[0].url == "http://127.0.0.1:9/"
+    assert found[0].level == "error" and found[0].message == "Missing headers"
+    assert found[1].cwes == () and found[1].url.endswith("/app")
+    assert _read_back(convert([]), tmp_path) == []
+    with pytest.raises(AttributeError):  # a line that isn't a result fails the adapter
+        convert(["[1,2]"])
+
+
 def test_argus_config_authorizes_only_the_lab_host_and_sends_cookies(tmp_path: Path) -> None:
-    config = _helper("adapters/argus/config.py").config
+    config = _helper("tools/argus/config.py").config
     write(tmp_path, "auth.json", json.dumps({"cookies": {"PHPSESSID": "abc"}}))
-    text = config("http://its-gateway-web-80/", "web", "GET", str(tmp_path))
-    assert 'host: "its-gateway-web-80"\n    authorized: true' in text
+    text = config("http://ibench-gateway-web-80/", "web", "GET", str(tmp_path))
+    assert 'host: "ibench-gateway-web-80"\n    authorized: true' in text
     assert 'Cookie: "PHPSESSID=abc"' in text and "method: GET" in text
     assert "authorized" not in config("http://127.0.0.1:9/", "api", "POST", "")

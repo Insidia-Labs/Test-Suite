@@ -8,9 +8,9 @@ import pkgutil
 
 import pytest
 
-import itsuite
-from itsuite import enums
-from itsuite.keys.base import AnswerKey, Case, Location, digest
+import insidia_bench
+from insidia_bench import enums
+from insidia_bench.keys.base import AnswerKey, Case, Location, digest
 
 
 @pytest.mark.parametrize(
@@ -66,8 +66,8 @@ def test_key_digest_is_unchanged_by_enum_match_kinds() -> None:
 
 def test_every_enum_in_the_package_is_defined_in_enums() -> None:
     elsewhere = []
-    for info in pkgutil.walk_packages(itsuite.__path__, "itsuite."):
-        if info.name == "itsuite.enums":
+    for info in pkgutil.walk_packages(insidia_bench.__path__, "insidia_bench."):
+        if info.name == "insidia_bench.enums":
             continue
         module = importlib.import_module(info.name)
         for name, value in inspect.getmembers(module, inspect.isclass):
