@@ -171,7 +171,9 @@ class ToolSpec:
     status: ToolStatus = ToolStatus.AVAILABLE
     image: str = ""
     env_passthrough: tuple[str, ...] = ()
-    verified: bool = False
+    # mode -> the scored run (results/) or adapter check (.cache/checks/) that showed the
+    # adapter works end to end
+    verified: Mapping[Mode, str] = field(default_factory=dict)
     install: Install | None = None
 
 

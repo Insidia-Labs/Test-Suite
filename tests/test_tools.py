@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import subprocess
 import sys
 import tarfile
@@ -177,10 +178,14 @@ def _checked_tool(root: Path, body: str) -> ToolSpec:
 def test_check_adapter_ok_and_failures(tmp_path: Path) -> None:
     ok = adapter_check.check(_checked_tool(tmp_path, SARIF_ADAPTER), Mode.SAST, tmp_path, "/src")
     assert (ok.status, ok.findings, ok.reported_version) == ("ok", 1, "demo 1.0")
+    record = json.loads((ok.out_dir.parent / "check.json").read_text())
+    assert ok.check_id == ok.out_dir.parent.name and ok.check_id.split("-")[1] == "demo"
+    assert (record["status"], record["findings"], record["mode"]) == ("ok", 1, "sast")
     crash = adapter_check.check(
         _checked_tool(tmp_path, "raise SystemExit('broken')"), Mode.SAST, tmp_path, "/src"
     )
     assert crash.status == "error" and "broken" in crash.detail
+    assert json.loads((crash.out_dir.parent / "check.json").read_text())["status"] == "error"
     junk = "import pathlib,sys; (pathlib.Path(sys.argv[2])/'results.sarif').write_text('junk')"
     bad = adapter_check.check(_checked_tool(tmp_path, junk), Mode.SAST, tmp_path, "/src")
     assert bad.status == "unreadable-output"

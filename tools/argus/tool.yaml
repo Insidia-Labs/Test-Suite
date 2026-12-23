@@ -20,4 +20,7 @@ install:
   kind: pip
   packages: ['insidia @ git+https://github.com/Rushi-Balapure/Insidia-Labs-Argus@f783775a18b5b940012be0f3f3e75b058e743dc3#subdirectory=core']
   binaries: [insidia]
-verified: true  # 2026-11-20: dast scored on VAmPI and DVWA; sast scored on OWASP Benchmark Python; secrets checked on WrongSecrets
+verified:  # the run (results/) or adapter check (.cache/checks/) that proved each mode
+  dast: 20261120T005150Z-argus-vampi-f03e99
+  sast: 20261120T003748Z-argus-owasp-benchmark-python-8933a4
+  secrets: 20261120T003739Z-argus-secrets-2c1173

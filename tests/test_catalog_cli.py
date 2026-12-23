@@ -198,6 +198,41 @@ def test_unknown_keys_are_refused(parse: Any, data: dict[str, Any], typo: str) -
         parse(data, "x")
 
 
+RUN_ID = "20261120T004127Z-t-owasp-benchmark-python-64217a"
+
+
+@pytest.mark.parametrize(
+    ("verified", "message"),
+    [
+        (True, "maps each mode"),
+        ({"dast": RUN_ID}, "no dast adapter"),
+        ({"sast": "20261120T004127Z-other-owasp-64217a"}, "not a run or check of t"),
+        ({"sast": "yesterday"}, "not a run or check of t"),
+    ],
+)
+def test_verified_names_a_run_of_the_tool_for_each_mode(verified: Any, message: str) -> None:
+    assert parse_tool({**TOOL, "verified": {"sast": RUN_ID}}, "x").verified == {Mode.SAST: RUN_ID}
+    with pytest.raises(CatalogError, match=message):
+        parse_tool({**TOOL, "verified": verified}, "x")
+
+
+def test_validate_checks_the_verifying_runs_it_can_see(tmp_path: Path) -> None:
+    from insidia_bench.catalog.validate import verification
+
+    tool = parse_tool({**TOOL, "verified": {"sast": RUN_ID}}, "x")
+    assert verification([tool], tmp_path) == ([], [])  # no results here: nothing to check
+    write(tmp_path, f"results/{RUN_ID}/run.json", json.dumps({"status": "error"}))
+    problems, _ = verification([tool], tmp_path)
+    assert problems == [f"tool t [sast]: verified by {RUN_ID}, which ended error"]
+    write(tmp_path, f"results/{RUN_ID}/run.json", json.dumps({"status": "ok"}))
+    assert verification([tool], tmp_path) == ([], [])
+    check = "20261223T160000Z-t-sast-abc123"
+    other = parse_tool({**TOOL, "verified": {"sast": check}}, "x")
+    assert verification([other], tmp_path)[1] == [f"tool t [sast]: {check} isn't on this machine"]
+    write(tmp_path, f".cache/checks/{check}/check.json", json.dumps({"status": "ok"}))
+    assert verification([other], tmp_path) == ([], [])
+
+
 def test_notes_for_people_are_allowed() -> None:
     parse_target(_target(notes="n", evaluations=[{**EVALUATION, "notes": "n"}]), "x")
     parse_tool({**TOOL, "notes": "n"}, "x")

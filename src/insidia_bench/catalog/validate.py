@@ -5,10 +5,12 @@ plugin exists, and ``bridge`` only when its results have an importer. So the
 catalog can't overstate what the suite actually scores.
 """
 
+import json
+from collections.abc import Iterable
 from pathlib import Path
 
 from insidia_bench.catalog.load import Catalog
-from insidia_bench.catalog.models import TargetSpec
+from insidia_bench.catalog.models import TargetSpec, ToolSpec
 from insidia_bench.enums import Integration, Mode, ToolStatus
 from insidia_bench.keys import REGISTRY, UPSTREAM_KEYS
 
@@ -61,6 +63,35 @@ def _profile_problems(catalog: Catalog) -> list[str]:
             if unknown:
                 problems.append(f"profile {profile.id}: {entry.target} has no variants {unknown}")
     return problems
+
+
+def _ended(root: Path, run_id: str, output_file: str) -> str:
+    """How the run or adapter check ended, or "" when it isn't on this machine."""
+    for record in (
+        root / "results" / run_id / "run.json",
+        root / ".cache" / "checks" / run_id / "check.json",
+    ):
+        if record.is_file():
+            return str(json.loads(record.read_text(encoding="utf-8"))["status"])
+    legacy = root / ".cache" / "checks" / run_id / "out" / output_file  # before check.json
+    return "ok" if legacy.is_file() else ""
+
+
+def verification(tools: Iterable[ToolSpec], root: Path) -> tuple[list[str], list[str]]:
+    """Problems (a verifying run that didn't end ok) and notes (one not on this machine).
+    A checkout without results or checks, such as CI's, has nothing to check."""
+    if not (root / "results").is_dir() and not (root / ".cache" / "checks").is_dir():
+        return [], []
+    problems, notes = [], []
+    for tool in tools:
+        for mode, run_id in tool.verified.items():
+            ended = _ended(root, run_id, tool.modes[mode].output_file)
+            where = f"tool {tool.id} [{mode.value}]"
+            if not ended:
+                notes.append(f"{where}: {run_id} isn't on this machine")
+            elif ended != "ok":
+                problems.append(f"{where}: verified by {run_id}, which ended {ended}")
+    return problems, notes
 
 
 def validate(catalog: Catalog, root: Path) -> list[str]:

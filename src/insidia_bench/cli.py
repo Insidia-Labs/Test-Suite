@@ -13,7 +13,7 @@ from insidia_bench import FREEZE_DATE, __version__, provenance
 from insidia_bench.catalog import docs
 from insidia_bench.catalog.load import Catalog, load_catalog
 from insidia_bench.catalog.models import CatalogError, ToolSpec
-from insidia_bench.catalog.validate import validate
+from insidia_bench.catalog.validate import validate, verification
 from insidia_bench.enums import (
     Integration,
     Level,
@@ -87,9 +87,12 @@ def cmd_list(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> i
 
 
 def cmd_validate(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    problems = validate(catalog, paths.root)
+    found, notes = verification(catalog.tools.values(), paths.root)
+    problems = validate(catalog, paths.root) + found
     for problem in problems:
         print(f"problem: {problem}")
+    for note in notes:
+        print(f"note: {note}")
     counts = {i.value: 0 for i in Integration}
     for target in catalog.targets.values():
         for ev in target.evaluations:
@@ -239,7 +242,8 @@ def cmd_tools(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
         for tool in catalog.tools.values():
             kind = tool.install.kind if tool.install else "-"
             have = "yes" if tools.installed(tool, paths.cache) else "-"
-            rows.append([tool.id, tool.version, kind, have, "yes" if tool.verified else "no"])
+            verified = ", ".join(sorted(m.value for m in tool.verified)) or "no"
+            rows.append([tool.id, tool.version, kind, have, verified])
         _print_table(rows)
         return 0
     failed = 0
@@ -295,6 +299,7 @@ def cmd_check_adapter(args: argparse.Namespace, catalog: Catalog, paths: SuitePa
         f"{tool.id} {mode.value}: {result.status}; findings: {result.findings}; "
         f"version: {result.reported_version or '?'}; output: {result.out_dir}"
     )
+    print(f"check id (a manifest's verified can name it): {result.check_id}")
     if result.detail:
         print(result.detail, file=sys.stderr)
     return 0 if result.status == RunStatus.OK else 1

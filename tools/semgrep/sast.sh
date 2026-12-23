@@ -7,6 +7,7 @@ set -euo pipefail
 # shellcheck source=../common.sh
 source "$(dirname "$0")/../common.sh"
 src="$1"; out="$2"
+export SEMGREP_ENABLE_VERSION_CHECK=0  # no call home to look for a newer release
 require_version semgrep "1.186.0"
 url="https://semgrep.dev/c/p/default"
 sha256="3be23ae776ff19410f26d1da6e3d6b765014238f45897f1e784f5886609738b6"  # 2026-12-23, 1,073 rules

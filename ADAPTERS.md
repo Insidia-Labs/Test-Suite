@@ -70,11 +70,24 @@ install:
 # docker: image: ghcr.io/example/mytool:2.3.1@sha256:...
 ```
 
-Then check the adapter end to end before setting `verified: true`:
+Then check each mode end to end:
 
 ```bash
 uv run ibench check-adapter --tool mytool --mode sast --source /path/to/code
 ```
+
+It prints a check id. Name it, or a scored run's id, in the manifest as the proof
+that the mode works:
+
+```yaml
+verified:
+  sast: 20261223T160000Z-mytool-sast-3fa9c1   # a check in .cache/checks/
+  dast: 20261120T000210Z-mytool-vampi-794130  # or a scored run in results/
+```
+
+The id must be a run or check of that tool. `ibench validate` reports one that ended
+in anything but `ok`, and notes one this machine doesn't have. Check again after
+changing the adapter.
 
 ## Rules for the script
 

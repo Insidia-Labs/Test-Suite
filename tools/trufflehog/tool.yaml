@@ -13,4 +13,5 @@ install:
   url: https://github.com/trufflesecurity/trufflehog/releases/download/v3.99.9/trufflehog_3.99.9_linux_amd64.tar.gz
   sha256: 12050095c8063bf4d34f9f6cbce6ba9fa8d0deea9d503d0570364feba093658e
   binary: trufflehog
-verified: true  # 2026-11-20: secrets checked on WrongSecrets (47 findings parsed)
+verified:  # the run (results/) or adapter check (.cache/checks/) that proved each mode
+  secrets: 20261120T010940Z-trufflehog-creddata-5b8439

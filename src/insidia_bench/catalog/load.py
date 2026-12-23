@@ -346,6 +346,26 @@ TOOL_KEYS = (
 )
 
 
+def _verified(data: Any, tool_id: str, modes: Mapping[Mode, ToolMode], ctx: str) -> dict[Mode, str]:
+    """``verified``: for each mode, the run or adapter check that proved the adapter."""
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise CatalogError(f"{ctx}: verified maps each mode to the run or check that proved it")
+    pattern = re.compile(rf"\d{{8}}T\d{{6}}Z-{re.escape(tool_id)}-[a-z0-9-]+-[0-9a-f]{{6}}")
+    found: dict[Mode, str] = {}
+    for name, run_id in data.items():
+        mode = _enum(Mode, name, ctx, "verified mode")
+        if mode not in modes:
+            raise CatalogError(f"{ctx}: verified {name}, but it has no {name} adapter")
+        if not isinstance(run_id, str) or not pattern.fullmatch(run_id):
+            raise CatalogError(
+                f"{ctx}: verified {name}: {run_id!r} is not a run or check of {tool_id}"
+            )
+        found[mode] = run_id
+    return found
+
+
 def parse_tool(data: Mapping[str, Any], ctx: str) -> ToolSpec:
     _known(data, TOOL_KEYS, ctx)
     tool_id = str(_field(data, "id", ctx))
@@ -366,7 +386,7 @@ def parse_tool(data: Mapping[str, Any], ctx: str) -> ToolSpec:
         status=status,
         image=str(data.get("image", "")),
         env_passthrough=_strings(data, "env_passthrough"),
-        verified=bool(data.get("verified", False)),
+        verified=_verified(data.get("verified"), tool_id, modes, ctx),
         install=parse_install(data.get("install"), f"{ctx} [install]"),
     )
 
