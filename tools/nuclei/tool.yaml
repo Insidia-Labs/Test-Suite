@@ -6,8 +6,7 @@ license: MIT
 modes:
   dast:
     command: bash {adapter_dir}/dast.sh {target_url} {out_dir}
-    output: nuclei-jsonl
-    output_file: results.jsonl
+    output: sarif
 install:
   kind: archive
   url: https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1/nuclei_3.11.1_linux_amd64.zip

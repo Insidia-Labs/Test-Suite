@@ -18,7 +18,7 @@ image: ghcr.io/example/mytool:2.3.1@sha256:...   # for --container (sealed) runs
 modes:
   sast:
     command: bash {adapter_dir}/sast.sh {source_dir} {out_dir}
-    output: sarif           # sarif | trufflehog-jsonl | flags
+    output: sarif           # sarif | flags
     output_file: results.sarif
   dast:
     command: bash {adapter_dir}/dast.sh {target_url} {out_dir}
@@ -93,7 +93,10 @@ uv run itsuite check-adapter --tool mytool --mode sast --source /path/to/code
 5. **Write SARIF 2.1.0 with CWEs.** Put CWE ids where the scorer looks for them: in
    `properties.tags` (`"CWE-89"` or `"external/cwe/cwe-089"`) on the rule or the
    result, or in `taxa`/`relationships` that point at a `CWE` tool component. A
-   finding without a CWE only matches in `cwe_mode: any`.
+   finding without a CWE only matches in `cwe_mode: any`. If the tool's own SARIF
+   lacks what the scorer needs, convert its native output in a helper beside the
+   adapter, as `tools/nuclei/to_sarif.py` and `tools/trufflehog/to_sarif.py` do; the
+   harness reads SARIF only.
 6. **Report locations the scorer can match.** For source scans, use paths relative
    to `{source_dir}`, or absolute paths inside it, with `region.startLine`. For live
    scans, put the full URL in `artifactLocation.uri` or a logical location.

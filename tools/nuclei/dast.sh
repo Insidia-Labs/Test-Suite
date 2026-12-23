@@ -16,6 +16,8 @@ fi
 [ "$(git -C "$templates" rev-parse HEAD)" = "$commit" ] || { echo "nuclei templates are not at $commit" >&2; exit 3; }
 nuclei -u "$url" -t "$templates" -j -o "$out/results.jsonl" -omit-raw -silent \
   -disable-update-check -no-interactsh -rate-limit 50
-# JSONL, not -sarif-export: Nuclei's SARIF has no URL or CWE for its findings. A finished
-# scan that found nothing may write no file; an empty file means "found nothing".
+# JSONL, not -sarif-export: Nuclei's SARIF has no URL or CWE for its findings, so the
+# JSON lines are converted. A finished scan that found nothing may write no file; an
+# empty file means "found nothing".
 touch "$out/results.jsonl"
+python3 -I "$(dirname "$0")/to_sarif.py" "$out/results.jsonl" "$out/results.sarif"

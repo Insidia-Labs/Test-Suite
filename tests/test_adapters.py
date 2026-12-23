@@ -18,6 +18,7 @@ import pytest
 from conftest import SUITE_ROOT, write
 from itsuite.catalog.load import load_catalog
 from itsuite.enums import Mode
+from itsuite.scoring.findings import Finding, parse_sarif
 
 CATALOG = load_catalog(SUITE_ROOT)
 SIMPLE = [
@@ -133,6 +134,46 @@ def test_zap_plan_imports_the_openapi_document_every_tool_gets(tmp_path: Path) -
     assert [j["type"] for j in jobs][:2] == ["openapi", "spider"]
     assert jobs[3]["parameters"]["maxScanDurationInMins"] == 27  # (60 - 5) // 2
     assert plan("http://t/", 60, "")["jobs"][0]["type"] == "spider"
+
+
+def _read_back(sarif: dict[str, object], tmp_path: Path) -> list[Finding]:
+    return parse_sarif(write(tmp_path, "r.sarif", json.dumps(sarif)))
+
+
+def test_trufflehog_results_become_sarif_findings(tmp_path: Path) -> None:
+    convert = _helper("tools/trufflehog/to_sarif.py").convert
+    line = {
+        "DetectorName": "AWS",
+        "Verified": False,
+        "SourceMetadata": {"Data": {"Filesystem": {"file": "./data/x y%.py", "line": 4}}},
+    }
+    found = _read_back(convert([json.dumps(line), ""]), tmp_path)
+    assert found == [Finding("AWS", (798,), "data/x y%.py", 4, 4, message="unverified")]
+
+
+def test_nuclei_results_become_sarif_findings_with_url_and_cwe(tmp_path: Path) -> None:
+    convert = _helper("tools/nuclei/to_sarif.py").convert
+    lines = [
+        {
+            "template-id": "http-missing-security-headers",
+            "matcher-name": "x-frame-options",
+            "matched-at": "http://127.0.0.1:9/",
+            "info": {
+                "name": "Missing headers",
+                "severity": "high",
+                "classification": {"cwe-id": ["cwe-693"]},
+            },
+        },
+        {"template-id": "tech-detect", "matched-at": "http://127.0.0.1:9/app", "info": {}},
+    ]
+    found = _read_back(convert([json.dumps(x) for x in lines]), tmp_path)
+    assert found[0].rule == "http-missing-security-headers:x-frame-options"
+    assert found[0].cwes == (693,) and found[0].url == "http://127.0.0.1:9/"
+    assert found[0].level == "error" and found[0].message == "Missing headers"
+    assert found[1].cwes == () and found[1].url.endswith("/app")
+    assert _read_back(convert([]), tmp_path) == []
+    with pytest.raises(AttributeError):  # a line that isn't a result fails the adapter
+        convert(["[1,2]"])
 
 
 def test_argus_config_authorizes_only_the_lab_host_and_sends_cookies(tmp_path: Path) -> None:

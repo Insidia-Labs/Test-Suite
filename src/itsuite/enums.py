@@ -46,8 +46,6 @@ class Contamination(StrEnum):
 
 class OutputFormat(StrEnum):
     SARIF = "sarif"
-    TRUFFLEHOG = "trufflehog-jsonl"
-    NUCLEI = "nuclei-jsonl"
     UPSTREAM_JSONL = "upstream-jsonl"
     AGENTDOJO = "agentdojo-logs"
     FLAGS = "flags"  # any text the tool writes; the scorer looks for the sealed flag

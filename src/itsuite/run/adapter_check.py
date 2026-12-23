@@ -16,7 +16,7 @@ from itsuite.process import clean_env, execute, final_status, render_command
 from itsuite.scoring.findings import FindingsError, load_findings
 from itsuite.setup.tools import bin_dir
 
-SCORED_FORMATS = (OutputFormat.SARIF, OutputFormat.TRUFFLEHOG, OutputFormat.NUCLEI)
+SCORED_FORMATS = (OutputFormat.SARIF,)  # formats scored as findings (flags are searched for)
 
 
 @dataclass(frozen=True)
