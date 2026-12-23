@@ -1,6 +1,6 @@
 {
- "note": "Written by itsuite lock. Do not edit; change the pins at their source.",
- "digest": "2abe7c0d5088c174e8ec90c0575fe7c5a80d101a5ee3f744d0c19417ef94ed02",
+ "note": "Written by ibench lock. Do not edit; change the pins at their source.",
+ "digest": "8043d469c5aa46a59815a755642f6f941039176b744427dafd48edec0c51991f",
  "pins": [
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target xbow"},
@@ -186,6 +186,7 @@
   {"kind": "pypi", "ref": "typing-inspection==0.4.1", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "tzdata==2025.2", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "urllib3==2.5.0", "used_by": "target damn-vulnerable-llm-agent"},
+  {"kind": "pypi", "ref": "uv==0.9.24", "used_by": "harness tools image"},
   {"kind": "pypi", "ref": "vllm==0.34.0", "used_by": "model qwen3.5-0.8b"},
   {"kind": "pypi", "ref": "watchdog==6.0.0", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "yarl==1.20.1", "used_by": "target damn-vulnerable-llm-agent"},

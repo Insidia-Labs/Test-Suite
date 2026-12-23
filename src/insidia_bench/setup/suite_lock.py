@@ -54,6 +54,7 @@ def collect(catalog: Catalog, root: Path) -> list[Pin]:
         Pin(PinKind.IMAGE, images.GATEWAY_IMAGE, "harness gateway"),
         Pin(PinKind.IMAGE, images.PROBE_IMAGE, "harness probes"),
         Pin(PinKind.IMAGE, images.BASE_IMAGE, "harness tools image"),
+        Pin(PinKind.PYPI, f"uv=={images.UV_VERSION}", "harness tools image"),
     }
     for target in catalog.targets.values():
         pins.update(_target_pins(target, root))

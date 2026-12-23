@@ -17,7 +17,7 @@ from pathlib import Path
 from insidia_bench.catalog.models import ToolSpec
 from insidia_bench.enums import InstallKind
 from insidia_bench.process import Runner
-from insidia_bench.setup.tools import ToolInstallError, bin_dir, commands
+from insidia_bench.setup.tools import PIP_PYTHON, ToolInstallError, bin_dir, commands
 
 # The harness's own images, pinned by digest: the port gateway and the egress probe in
 # front of live targets, and the base of the tools image.
@@ -32,6 +32,7 @@ BASE_IMAGE = (
     "@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df"
 )
 IMAGE_REPO = "insidia-bench-tools"
+UV_VERSION = "0.9.24"  # builds each pip tool's virtualenv with its own Python, as on the host
 _SYSTEM_PACKAGES = "bash ca-certificates curl git"
 
 
@@ -45,6 +46,8 @@ def dockerfile(tools: Sequence[ToolSpec]) -> str:
         f"FROM {BASE_IMAGE}",
         "RUN apt-get update && apt-get install -y --no-install-recommends "
         f"{_SYSTEM_PACKAGES} && rm -rf /var/lib/apt/lists/*",
+        f"RUN pip install --no-cache-dir uv=={UV_VERSION}",
+        "ENV UV_PYTHON_INSTALL_DIR=/opt/ibench/python",
         "COPY bin/ /usr/local/bin/",
     ]
     for tool in image_tools(tools):
@@ -53,8 +56,10 @@ def dockerfile(tools: Sequence[ToolSpec]) -> str:
             continue
         venv = f"/opt/ibench/{tool.id}"
         packages = " ".join(shlex.quote(p) for p in spec.packages)
+        python = spec.python or PIP_PYTHON
         lines.append(
-            f"RUN python -m venv {venv} && {venv}/bin/pip install --no-cache-dir {packages}"
+            f"RUN uv venv --python {python} {venv} && "
+            f"uv pip install --no-cache --python {venv}/bin/python {packages}"
         )
         lines += [f"RUN ln -s {venv}/bin/{name} /usr/local/bin/{name}" for name in spec.binaries]
     lines += ["ENV HOME=/tmp", "WORKDIR /ibench/out"]
