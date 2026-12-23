@@ -31,6 +31,9 @@ class Cell:
     cost_usd: float = 0.0
     has_cost: bool = False
     adjudicated: dict[str, int] = field(default_factory=dict)
+    findings: int = 0  # over the runs scored from findings, for the noise measure
+    outside_key: int = 0
+    finding_cases: int = 0
 
 
 def _confusion(score: Score) -> Confusion:
@@ -100,6 +103,10 @@ def _add(cell: Cell, score: Score, recalls: Sequence[float]) -> None:
         cell.adjudicated[name] = cell.adjudicated.get(name, 0) + (
             count if isinstance(count, int) else 0
         )
+    if "findings" in score:
+        cell.findings += score["findings"]
+        cell.outside_key += score.get("unmatched_findings", 0)
+        cell.finding_cases += score.get("cases", 0)
     cost = (score.get("cost") or {}).get("usd")
     if isinstance(cost, (int, float)):
         cell.cost_usd += float(cost)
@@ -136,6 +143,15 @@ def _ci(successes: int, trials: int) -> str:
     return "" if bounds is None else f" ({bounds[0] * 100:.0f}-{bounds[1] * 100:.0f})"
 
 
+def noise(cell: Cell) -> str:
+    """Findings per case, and the share outside the answer key: recall alone rewards a
+    tool that floods a key with no clean cases to count false positives against."""
+    if not cell.finding_cases:
+        return "-"
+    share = f" ({cell.outside_key / cell.findings * 100:.0f}% outside)" if cell.findings else ""
+    return f"{cell.findings / cell.finding_cases:.1f}{share}"
+
+
 def cell_row(group: str, cell: Cell) -> list[str]:
     allc, neg = cell.all_cases, cell.with_negatives
     spread = (
@@ -156,6 +172,7 @@ def cell_row(group: str, cell: Cell) -> list[str]:
         _pct(allc.recall) + _ci(allc.tp, allc.tp + allc.fn),
         _pct(neg.precision) + _ci(neg.tp, neg.tp + neg.fp),
         _pct(neg.fpr),
+        noise(cell),
         spread,
         outside,
         cost,
@@ -172,6 +189,7 @@ HEADER = [
     "recall (95% CI)",
     "precision (95% CI)",
     "FP rate",
+    "findings per case",
     "repeat recall",
     "outside key real/not/pending",
     "cost",
@@ -191,7 +209,9 @@ def comparison(table: Mapping[str, Mapping[str, Cell]]) -> list[str]:
     for group in groups:
         cells = [table[t].get(group) for t in tools]
         shown = [
-            "-" if c is None else f"{_pct(c.all_cases.recall)} / {_pct(c.with_negatives.precision)}"
+            "-"
+            if c is None
+            else f"{_pct(c.all_cases.recall)} / {_pct(c.with_negatives.precision)} / {noise(c)}"
             for c in cells
         ]
         lines.append(f"| {group} | " + " | ".join(shown) + " |")
@@ -230,7 +250,7 @@ def markdown(table: Mapping[str, Mapping[str, Cell]], by: ScoreGrouping, results
         "High-contamination rows are kept apart. Each run key counts once (its latest "
         "scored run); repeats show as a recall range.",
         "",
-        "## Comparison (recall / precision)",
+        "## Comparison (recall / precision / findings per case)",
         "",
         *comparison(table),
         "",

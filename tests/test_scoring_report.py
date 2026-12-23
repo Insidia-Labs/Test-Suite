@@ -29,6 +29,19 @@ def _run_dir(tmp_path: Path, key: AnswerKey, **overrides: Any) -> tuple[Path, Ke
     return run_dir, store
 
 
+def test_score_shows_how_noisy_a_tool_was(tmp_path: Path) -> None:
+    run_dir, store = _run_dir(tmp_path, _owasp_key())
+    results = [
+        result("r", "BenchmarkTest00001", tags=["CWE-89"]),
+        result("r", "BenchmarkTest09999", tags=["CWE-89"]),
+        result("r", "BenchmarkTest08888", tags=["CWE-89"]),
+    ]
+    write(run_dir, "out/results.sarif", sarif(results))
+    score = score_run(run_dir, store)
+    assert score["findings_per_case"] == 1.0  # 3 findings, 3 cases
+    assert score["outside_key_share"] == pytest.approx(2 / 3)
+
+
 def _owasp_key() -> AnswerKey:
     cases = (
         Case("BenchmarkTest00001", True, (89,), (Location(token="BenchmarkTest00001"),), "sqli"),

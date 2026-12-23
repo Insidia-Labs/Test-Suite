@@ -164,7 +164,8 @@ def _cases_by_basename(cases: Sequence[Case]) -> dict[str, list[int]]:
 def _assign_location(
     key: AnswerKey, findings: Sequence[Finding], params: MatchParams, paths: Sequence[str]
 ) -> list[set[int]]:
-    """Each finding goes to the nearest case(s) it fits; ties (cases on the same line,
+    """Each finding is placed at its nearest case(s) by location first, then counts there
+    only if its CWEs fit, the same order token keys use. Ties (cases on the same line,
     such as Juice Shop challenges that share one vulnerable line) all count."""
     hits: list[set[int]] = [set() for _ in key.cases]
     index = _cases_by_basename(key.cases)
@@ -173,11 +174,12 @@ def _assign_location(
         for c_index in index.get(_basename(paths[f_index]), ()):
             case = key.cases[c_index]
             distance = location_distance(case, finding, paths[f_index], params.line_tolerance)
-            if distance is not None and compatible(case.cwes, finding.cwes, params.cwe_mode):
+            if distance is not None:
                 near.append((distance, c_index))
         best = min((d for d, _ in near), default=None)
         for distance, c_index in near:
-            if distance == best:
+            fits = compatible(key.cases[c_index].cwes, finding.cwes, params.cwe_mode)
+            if distance == best and fits:
                 hits[c_index].add(f_index)
     return hits
 

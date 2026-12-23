@@ -83,6 +83,9 @@ def score_findings(
         **summarize(result.outcomes),
         "findings": len(findings),
         "unmatched_findings": len(result.unmatched),
+        # how noisy the tool was: recall alone rewards flooding a key that has no clean cases
+        "findings_per_case": len(findings) / len(key.cases) if key.cases else None,
+        "outside_key_share": len(result.unmatched) / len(findings) if findings else None,
         "unresolved_paths": sum(1 for f in findings if unresolved_path(f.path, roots)),
         "cwe_mode": params.cwe_mode,
         "line_tolerance": params.line_tolerance,

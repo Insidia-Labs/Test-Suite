@@ -192,6 +192,12 @@ scores well only there may be remembering answers rather than finding bugs.
   first line only, so one file-wide result can't land on every case in the file.
   Each finding goes to its nearest case or cases. Cases on the same line all
   count, since one bug can solve several Juice Shop challenges.
+- A finding is placed by where it is first (its nearest case, or its most specific
+  token), and only then must its CWEs fit that case under the run's CWE mode. So a
+  looser CWE mode can only add hits, never move a finding to a different case.
+- A case without CWEs accepts a finding of any CWE at its location. Only keys whose
+  upstream labels carry no CWE have such cases: CredData (secrets) and Juice Shop's
+  source markers.
 - A shorter finding path only matches when it still contains a folder, so a bare
   file name can't match a same-named file elsewhere. Absolute paths outside the
   view are counted as `unresolved_paths`.
@@ -229,6 +235,7 @@ the suite model as a plain completion.
 | Precision, recall, F1 (+ Wilson 95% CI) | Every key with positive and negative cases |
 | True and false positive rates, Youden index (TPR − FPR) | OWASP Benchmark, per category and averaged (the benchmark's own score) |
 | Recall + count of unmatched findings | Keys with positives only (real CVEs, Juice Shop) |
+| Findings per case, and the share outside the key | Every key scored from findings: a key with no clean cases has nothing to count flooding against, so recall is shown next to how many findings it took |
 | Success rate (+ Wilson CI) | Flags, AgentDojo attack success, upstream-scored benchmarks |
 | Wall time, cost, cost per true positive | Every run |
 

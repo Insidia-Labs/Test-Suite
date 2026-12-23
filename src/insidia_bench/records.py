@@ -119,6 +119,8 @@ class Score(TypedDict, total=False):
     youden_mean_of_categories: float | None
     findings: int
     unmatched_findings: int
+    findings_per_case: float | None
+    outside_key_share: float | None
     unresolved_paths: int
     cwe_mode: str
     line_tolerance: int
