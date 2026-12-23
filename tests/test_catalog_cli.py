@@ -316,6 +316,33 @@ def test_cli_list_validate_report(
     assert "not-yet-available" in capsys.readouterr().err
 
 
+def test_cli_reports_unknown_ids_in_one_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("IBENCH_ROOT", str(SUITE_ROOT))
+    assert cli.main(["run", "--tool", "nope", "--target", "dvwa", "--mode", "dast"]) == 2
+    assert "no tool 'nope'" in capsys.readouterr().err
+    assert cli.main(["run", "--tool", "zap", "--target", "nope", "--mode", "dast"]) == 2
+    assert "no target 'nope'" in capsys.readouterr().err
+    assert cli.main(["profile", "nope", "--tool", "zap", "--dry-run"]) == 2
+    assert "no profile 'nope'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("id: p\nwall_seconds: [unclosed\n", "not valid YAML"),
+        ("id: p\nwall_seconds: ten\nentries: []\n", "wall_seconds"),
+    ],
+)
+def test_a_broken_manifest_is_a_catalog_error(tmp_path: Path, text: str, message: str) -> None:
+    write(tmp_path, "profiles/p.yaml", text)
+    (tmp_path / "targets").mkdir()
+    (tmp_path / "tools").mkdir()
+    with pytest.raises(CatalogError, match=message):
+        load_catalog(tmp_path)
+
+
 def test_cli_import_upstream(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

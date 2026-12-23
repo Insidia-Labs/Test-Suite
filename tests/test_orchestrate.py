@@ -23,6 +23,7 @@ from insidia_bench.enums import Contamination, Integration, Level, Mode, OutputF
 from insidia_bench.paths import SuitePaths
 from insidia_bench.run import live, pipeline
 from insidia_bench.run.docker_ops import ComposeProject, DockerError
+from insidia_bench.setup.fetch import FetchError
 
 CASTLE_FILE = "/*\nvulnerable: {v}\ncwe: 125\n*/\nint main() {{\n  x[5] = 1; // {{!LINE}}\n}}\n"
 
@@ -109,6 +110,46 @@ def test_crashing_tool_is_recorded_not_scored(suite: SuitePaths) -> None:
     tool = _tool(suite.root, Mode.SAST, "raise SystemExit(4)", "{source_dir}")
     score = pipeline.run(pipeline.RunRequest(tool, _castle_target(), Mode.SAST), suite)
     assert not score["scored"] and score["status"] == "error"
+
+
+def test_a_failed_download_is_recorded_as_a_harness_error(
+    suite: SuitePaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def offline(source: object, dest: object) -> Path:
+        raise FetchError("git fetch failed: network unreachable")
+
+    monkeypatch.setattr(pipeline, "fetch", offline)
+    tool = _tool(suite.root, Mode.SAST, SAST_TOOL, "{source_dir}")
+    score = pipeline.run(pipeline.RunRequest(tool, _castle_target(), Mode.SAST), suite)
+    assert score["scored"] is False and "network unreachable" in score["reason"]
+    run_dir = next(suite.results.iterdir())
+    record = json.loads((run_dir / "run.json").read_text())
+    assert record["status"] == "harness-error" and "FetchError" in record["error"]
+
+
+def test_a_crash_mid_run_is_recorded_and_leaves_no_view_or_flags(
+    suite: SuitePaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def crash(*args: object) -> None:
+        private = suite.private(next(suite.results.iterdir()).name)
+        (private / "compose.isolated.yml").write_text("FLAG{secret}")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pipeline, "_execute_tool", crash)
+    tool = _tool(suite.root, Mode.SAST, SAST_TOOL, "{source_dir}")
+    score = pipeline.run(pipeline.RunRequest(tool, _castle_target(), Mode.SAST), suite)
+    run_dir = next(suite.results.iterdir())
+    assert score["status"] == "harness-error" and "disk full" in score["reason"]
+    assert not (suite.views / run_dir.name).exists()
+    left = sorted(p.name for p in suite.private(run_dir.name).iterdir())
+    assert left == ["path_map.json"]  # rescoring needs it; the flag-bearing files are gone
+
+
+def test_a_request_the_suite_cannot_run_leaves_nothing(suite: SuitePaths) -> None:
+    tool = _tool(suite.root, Mode.SAST, SAST_TOOL, "{source_dir}")
+    with pytest.raises(pipeline.RunError, match="tools image"):
+        pipeline.run(pipeline.RunRequest(tool, _castle_target(), Mode.SAST, container=True), suite)
+    assert not suite.results.exists() or not any(suite.results.iterdir())
 
 
 def test_prepare_refuses_bridge_and_missing_modes(suite: SuitePaths) -> None:

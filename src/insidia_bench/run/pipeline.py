@@ -2,6 +2,7 @@
 tool, stop the target, record what happened, score it."""
 
 import json
+import logging
 import re
 import secrets
 import shutil
@@ -40,6 +41,9 @@ from insidia_bench.setup.fetch import fetch
 WHITEBOX = frozenset({Mode.SAST, Mode.SECRETS, Mode.SCA, Mode.IAC, Mode.FIX, Mode.PR_REVIEW})
 LIVE = frozenset({Mode.DAST, Mode.CTF, Mode.EXPLOIT, Mode.AGENT_ATTACK})
 CONTAINER_ROOT = container.ROOT
+
+
+log = logging.getLogger(__name__)
 
 
 class RunError(RuntimeError):
@@ -120,6 +124,8 @@ def prepare_run(request: RunRequest, paths: SuitePaths, flag: str) -> PreparedRu
         )
     if request.mode not in request.tool.modes:
         raise RunError(f"{request.tool.id} has no {request.mode.value} adapter")
+    if request.container:
+        _sealed_image(request, paths)
     plugin = key_plugin(ev.key)
     bench_src = fetch(target.source, paths.source_dir(target.source))
     task = _resolve_task(plugin, bench_src, request.task)
@@ -164,6 +170,17 @@ def _values(
     }
 
 
+def _sealed_image(request: RunRequest, paths: SuitePaths) -> str:
+    """The image a sealed run uses; checked before anything runs."""
+    install = request.tool.install
+    if install is not None and install.kind == InstallKind.DOCKER:
+        raise RunError(f"{request.tool.id} runs Docker itself, so it can't run sealed")
+    image = request.tool.image or images.current_image(paths.cache)
+    if not image:
+        raise RunError("no tools image yet; run `ibench tools image` first")
+    return image
+
+
 def _container_plan(
     request: RunRequest,
     run_dir: Path,
@@ -172,14 +189,8 @@ def _container_plan(
     network: str,
     env_names: tuple[str, ...],
 ) -> container.ContainerPlan:
-    install = request.tool.install
-    if install is not None and install.kind == InstallKind.DOCKER:
-        raise RunError(f"{request.tool.id} runs Docker itself, so it can't run sealed")
-    image = request.tool.image or images.current_image(paths.cache)
-    if not image:
-        raise RunError("no tools image yet; run `ibench tools image` first")
     return container.ContainerPlan(
-        image=image,
+        image=_sealed_image(request, paths),
         name=f"ibench-tool-{run_dir.name.lower()}",
         run_dir=run_dir,
         view_dir=view_dir,
@@ -308,15 +319,20 @@ def _reported_version(run_dir: Path) -> str:
 
 def _record(
     request: RunRequest,
-    prep: PreparedRun,
+    prep: PreparedRun | None,
     run_dir: Path,
     status: RunStatus,
     result: ExecResult | None,
     observations: dict[str, Any],
     roots: tuple[str, ...],
     path_map: Path,
+    error: str,
 ) -> None:
-    """run.json. ``roots`` and ``path_map`` tell scoring where the tool saw the source."""
+    """run.json. ``roots`` and ``path_map`` tell scoring where the tool saw the source.
+    Without ``prep``
+    (setting up failed) the key fields stay empty and ``error`` says what happened."""
+    evaluation = request.target.evaluation(request.mode)
+    tool_mode = request.tool.modes[request.mode]
     RunRecord(
         run_id=run_dir.name,
         tool=request.tool.id,
@@ -331,13 +347,13 @@ def _record(
         exit_code=result.exit_code if result else None,
         duration_s=round(result.duration_s, 3) if result else None,
         sealed=request.container,
-        key_name=prep.key.name,
-        key_digest=prep.key_digest,
-        source_commit=prep.source.commit,
-        output_format=prep.tool_mode.output,
-        output_file=prep.tool_mode.output_file,
-        cwe_mode=prep.evaluation.cwe_mode,
-        line_tolerance=prep.evaluation.line_tolerance,
+        key_name=prep.key.name if prep else "",
+        key_digest=prep.key_digest if prep else "",
+        source_commit=(prep.source if prep else request.target.source).commit,
+        output_format=tool_mode.output,
+        output_file=tool_mode.output_file,
+        cwe_mode=evaluation.cwe_mode,
+        line_tolerance=evaluation.line_tolerance,
         roots=roots,
         path_map=str(path_map),
         observations=observations,
@@ -346,6 +362,7 @@ def _record(
         budget_tokens=request.budget_tokens,
         tool_version_reported=_reported_version(run_dir),
         finished_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        error=error,
     ).write(run_dir)
 
 
@@ -395,19 +412,58 @@ def _run_tool(
 
 
 def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> Score:
+    """One run end to end. A request the suite can't run (RunError) leaves nothing behind;
+    any other failure is recorded in run.json as a harness error, so it can't vanish.
+    Afterwards the view goes, and of the run's private files only the path map stays."""
     plugin = key_plugin(request.target.evaluation(request.mode).key)
     flag = new_flag() if plugin.match == MatchKind.FLAG and plugin.rotates is None else ""
-    prep = prepare_run(request, paths, flag)
     run_dir = paths.results / run_id(request)
-    for sub in ("out", "input"):
-        (run_dir / sub).mkdir(parents=True, exist_ok=True)
-    _write_task_prompt(prep, run_dir / "input")
-    view_dir = _make_view(request, prep, run_dir, paths)
-    status, result, observations = _run_tool(request, prep, run_dir, paths, view_dir, flag)
-    roots = tuple(r for r in (view_dir, f"{CONTAINER_ROOT}/src") if r)
-    path_map = paths.private(run_dir.name) / "path_map.json"
-    _record(request, prep, run_dir, status, result, observations, roots, path_map)
-    score = score_run(run_dir, paths.keys, paths.root)
-    if view_dir and not keep_view:
-        shutil.rmtree(view_dir, ignore_errors=True)
-    return score
+    private = paths.cache / "private" / run_dir.name
+    prep: PreparedRun | None = None
+    view_dir = ""
+    try:
+        prep = prepare_run(request, paths, flag)
+        for sub in ("out", "input"):
+            (run_dir / sub).mkdir(parents=True, exist_ok=True)
+        _write_task_prompt(prep, run_dir / "input")
+        view_dir = _make_view(request, prep, run_dir, paths)
+        status, result, observations = _run_tool(request, prep, run_dir, paths, view_dir, flag)
+        roots = tuple(r for r in (view_dir, f"{CONTAINER_ROOT}/src") if r)
+        _record(
+            request,
+            prep,
+            run_dir,
+            status,
+            result,
+            observations,
+            roots,
+            private / "path_map.json",
+            "",
+        )
+    except RunError:
+        raise
+    except Exception as exc:  # recorded, so a crash never disappears from the results
+        log.exception("run %s failed", run_dir.name)
+        (run_dir / "out").mkdir(parents=True, exist_ok=True)
+        error = f"{type(exc).__name__}: {exc}"
+        failed = RunStatus.HARNESS_ERROR
+        _record(request, prep, run_dir, failed, None, {}, (), private / "path_map.json", error)
+    finally:
+        if view_dir and not keep_view:
+            shutil.rmtree(view_dir, ignore_errors=True)
+        _keep_only_path_map(private)
+    return score_run(run_dir, paths.keys, paths.root)
+
+
+def _keep_only_path_map(private: Path) -> None:
+    """Delete a run's private files (the isolated compose with its flag, build copies)
+    except the path map, which rescoring reads."""
+    if not private.is_dir():
+        return
+    for entry in private.iterdir():
+        if entry.name == "path_map.json":
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry, ignore_errors=True)
+        else:
+            entry.unlink(missing_ok=True)

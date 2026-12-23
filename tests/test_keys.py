@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from conftest import SUITE_ROOT, write
-from insidia_bench.catalog.models import Variant
+from insidia_bench.catalog.models import CatalogError, Variant
 from insidia_bench.keys import (
     REGISTRY,
     castle,
@@ -364,7 +364,7 @@ def test_flag_keys_are_per_run_and_never_overwrite_each_other(tmp_path: Path) ->
 
 def test_registry_lookup() -> None:
     assert plugin("castle") is REGISTRY["castle"]
-    with pytest.raises(LookupError):
+    with pytest.raises(CatalogError, match="no answer-key plugin"):
         plugin("juliet")
 
 

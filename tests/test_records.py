@@ -21,3 +21,10 @@ def test_load_run_parses_enums(tmp_path: Path) -> None:
     run = load_run(tmp_path)
     assert run.status is RunStatus.TARGET_ERROR and run.mode is Mode.DAST
     assert run.roots == ("/view",)
+
+
+def test_a_run_json_written_before_error_was_recorded_still_loads(tmp_path: Path) -> None:
+    fields = json.loads(run_json())
+    del fields["error"]
+    write(tmp_path, "run.json", json.dumps(fields))
+    assert load_run(tmp_path).error == ""

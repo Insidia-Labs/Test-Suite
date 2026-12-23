@@ -1,11 +1,12 @@
-"""Command line: ``ibench <command>``. Exit codes: 0 ok, 1 problems found, 2 usage error."""
+"""Command line: ``ibench <command>``. Exit codes: 0 ok, 1 problems found, 2 the command
+could not do what was asked (bad input, missing setup, or a failure it explains)."""
 
 import argparse
 import json
 import logging
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from insidia_bench import FREEZE_DATE, __version__
@@ -30,14 +31,22 @@ from insidia_bench.records import Score
 from insidia_bench.report import scorecard
 from insidia_bench.report.runs import load_scores, markdown
 from insidia_bench.run import adapter_check, live, profile_runner
-from insidia_bench.run.docker_ops import docker_available
+from insidia_bench.run.docker_ops import DockerError, docker_available
+from insidia_bench.run.isolation import IsolationError
 from insidia_bench.run.pipeline import RunError, RunRequest
 from insidia_bench.run.pipeline import run as run_one
 from insidia_bench.scoring import adjudication
+from insidia_bench.scoring.adjudication import AdjudicationError
 from insidia_bench.scoring.score import score_run
-from insidia_bench.scoring.upstream import import_agentdojo, import_jsonl, summarize
+from insidia_bench.scoring.upstream import (
+    UpstreamImportError,
+    import_agentdojo,
+    import_jsonl,
+    summarize,
+)
 from insidia_bench.setup import images, model_server, suite_lock, target_setup, tools
 from insidia_bench.setup.fetch import FetchError, fetch
+from insidia_bench.setup.model_server import ModelServerError
 
 
 def find_root(start: Path) -> Path:
@@ -97,7 +106,7 @@ def cmd_fetch(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
     ids = list(catalog.targets) if args.target == "all" else [args.target]
     failed = 0
     for target_id in ids:
-        target = catalog.targets[target_id]
+        target = _get(catalog.targets, "target", target_id)
         try:
             dest = fetch(target.source, paths.source_dir(target.source))
             print(f"{target_id}: {dest}")
@@ -107,8 +116,15 @@ def cmd_fetch(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
     return 1 if failed else 0
 
 
+def _get[T](items: Mapping[str, T], kind: str, key: str) -> T:
+    """An id from the command line; an unknown one is a usage error, not a traceback."""
+    if key not in items:
+        raise RunError(f"no {kind} {key!r}; known: {', '.join(sorted(items))}")
+    return items[key]
+
+
 def _available(catalog: Catalog, tool_id: str) -> ToolSpec:
-    tool = catalog.tools[tool_id]
+    tool = _get(catalog.tools, "tool", tool_id)
     if tool.status != ToolStatus.AVAILABLE:
         raise RunError(f"{tool.id} is {tool.status}; see tools/{tool.id}/tool.yaml")
     return tool
@@ -117,7 +133,7 @@ def _available(catalog: Catalog, tool_id: str) -> ToolSpec:
 def cmd_run(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     request = RunRequest(
         tool=_available(catalog, args.tool),
-        target=catalog.targets[args.target],
+        target=_get(catalog.targets, "target", args.target),
         mode=Mode(args.mode),
         variant=args.variant,
         task=args.task or "",
@@ -148,7 +164,7 @@ def cmd_run(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> in
 
 
 def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    profile = catalog.profiles[args.profile]
+    profile = _get(catalog.profiles, "profile", args.profile)
     tool = _available(catalog, args.tool)
     full = profile_runner.plan(profile, catalog, profile_runner.task_ids(profile, catalog, paths))
     plan = [p for p in full if Mode(p[1]) in tool.modes]
@@ -224,7 +240,7 @@ def cmd_tools(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
     failed = 0
     for tool_id in ids:
         try:
-            provided = tools.install(catalog.tools[tool_id], paths.cache)
+            provided = tools.install(_get(catalog.tools, "tool", tool_id), paths.cache)
             print(f"{tool_id}: {', '.join(provided)}")
         except tools.ToolInstallError as exc:
             failed += 1
@@ -234,7 +250,7 @@ def cmd_tools(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
 
 
 def cmd_prepare(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    target = catalog.targets[args.target]
+    target = _get(catalog.targets, "target", args.target)
     if target.prepare is None:
         print(f"{target.id} has no setup step")
         return 0
@@ -251,7 +267,7 @@ def cmd_prepare(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
 
 def cmd_build_check(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     """Build every task of a live target with the suite's pins; report what fails."""
-    target = catalog.targets[args.target]
+    target = _get(catalog.targets, "target", args.target)
     if target.runtime is None:
         raise RunError(f"{target.id} has no live runtime")
     src = fetch(target.source, paths.source_dir(target.source))
@@ -264,7 +280,7 @@ def cmd_build_check(args: argparse.Namespace, catalog: Catalog, paths: SuitePath
 
 
 def cmd_check_adapter(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    tool = catalog.tools[args.tool]
+    tool = _get(catalog.tools, "tool", args.tool)
     mode = Mode(args.mode)
     if mode not in tool.modes:
         raise RunError(f"{tool.id} has no {mode.value} adapter")
@@ -539,8 +555,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         FetchError,
         KeyBuildError,
         SealError,
-        KeyError,
         tools.ToolInstallError,
+        UpstreamImportError,
+        AdjudicationError,
+        ModelServerError,
+        DockerError,
+        IsolationError,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

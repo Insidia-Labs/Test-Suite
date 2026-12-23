@@ -42,6 +42,7 @@ RUN_DEFAULTS: dict[str, Any] = {
     "budget_tokens": 0,
     "tool_version_reported": "",
     "finished_at": "2026-12-21T00:00:00+00:00",
+    "error": "",
 }
 
 

@@ -48,6 +48,7 @@ class RunRecord:
     budget_tokens: int
     tool_version_reported: str
     finished_at: str
+    error: str = ""  # why a run that failed failed, when the harness knows
 
     def write(self, run_dir: Path) -> None:
         (run_dir / RUN_FILE).write_text(json.dumps(asdict(self), indent=1), encoding="utf-8")

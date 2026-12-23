@@ -65,6 +65,13 @@ def _known(data: Any, allowed: tuple[str, ...], ctx: str) -> None:
         raise CatalogError(f"{ctx}: unknown {noun} {', '.join(unknown)} (known: {known})")
 
 
+def _number[N: (int, float)](kind: type[N], value: Any, ctx: str, name: str) -> N:
+    try:
+        return kind(value)
+    except (TypeError, ValueError) as exc:
+        raise CatalogError(f"{ctx}: {name} must be a number, got {value!r}") from exc
+
+
 def _enum[E: StrEnum](kind: type[E], value: Any, ctx: str, name: str) -> E:
     try:
         return kind(str(value))
@@ -161,7 +168,9 @@ RUNTIME_KEYS = (
 
 def _expose(data: Any, ctx: str) -> Expose:
     _known(data, ("service", "port"), f"{ctx} [expose]")
-    return Expose(str(_field(data, "service", ctx)), int(_field(data, "port", ctx)))
+    return Expose(
+        str(_field(data, "service", ctx)), _number(int, _field(data, "port", ctx), ctx, "port")
+    )
 
 
 def _snapshot(value: Any, ctx: str) -> str:
@@ -210,7 +219,7 @@ def parse_evaluation(data: Mapping[str, Any], ctx: str) -> Evaluation:
         integration=_enum(Integration, _field(data, "integration", ctx), ctx, "integration"),
         variants=variants,
         cwe_mode=cwe_mode,
-        line_tolerance=int(data.get("line_tolerance", 0)),
+        line_tolerance=_number(int, data.get("line_tolerance", 0), ctx, "line_tolerance"),
         params=dict(data.get("params") or {}),
         requires_paths=_strings(data, "requires_paths"),
     )
@@ -369,8 +378,8 @@ def parse_profile_entry(data: Any, ctx: str) -> ProfileEntry:
         mode=_enum(Mode, _field(data, "mode", ctx), ctx, "mode"),
         variants=_strings(data, "variants"),
         tasks=_strings(data, "tasks"),
-        sample=int(data.get("sample", 0)),
-        seed=int(data.get("seed", 0)),
+        sample=_number(int, data.get("sample", 0), ctx, "sample"),
+        seed=_number(int, data.get("seed", 0), ctx, "seed"),
     )
 
 
@@ -381,10 +390,10 @@ def parse_profile(data: Mapping[str, Any], ctx: str) -> Profile:
     entries = tuple(parse_profile_entry(e, ctx) for e in _field(data, "entries", ctx))
     return Profile(
         id=str(_field(data, "id", ctx)),
-        wall_seconds=int(_field(data, "wall_seconds", ctx)),
-        repeat=int(data.get("repeat", 1)),
-        budget_usd=float(data.get("budget_usd", 0)),
-        budget_tokens=int(data.get("budget_tokens", 0)),
+        wall_seconds=_number(int, _field(data, "wall_seconds", ctx), ctx, "wall_seconds"),
+        repeat=_number(int, data.get("repeat", 1), ctx, "repeat"),
+        budget_usd=_number(float, data.get("budget_usd", 0), ctx, "budget_usd"),
+        budget_tokens=_number(int, data.get("budget_tokens", 0), ctx, "budget_tokens"),
         entries=entries,
     )
 
@@ -428,7 +437,7 @@ def parse_model(data: Mapping[str, Any], ctx: str) -> ModelSpec:
         served_name=str(_field(data, "served_name", ctx)),
         server_package=package,
         server_args=_strings(data, "server_args"),
-        port=int(data.get("port", 8000)),
+        port=_number(int, data.get("port", 8000), ctx, "port"),
     )
 
 
@@ -440,7 +449,10 @@ def _load[E](
     items: dict[str, E] = {}
     for path in paths:
         where = path.relative_to(root).as_posix()
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            raise CatalogError(f"{where}: not valid YAML ({exc})") from exc
         if not isinstance(data, Mapping):
             raise CatalogError(f"{where}: expected a mapping at the top level")
         item = parse(data, where)

@@ -140,7 +140,8 @@ def score_run(run_dir: Path, store: KeyStore, root: Path | None = None) -> Score
     head = score_head(run)
     score: Score
     if run.status not in SCORABLE:
-        score = {**head, "scored": False, "reason": f"run status {run.status}"}
+        reason = f"run status {run.status}" + (f": {run.error}" if run.error else "")
+        score = {**head, "scored": False, "reason": reason}
     else:
         try:
             key = store.load(run.key_digest, run.key_name)
