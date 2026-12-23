@@ -1,7 +1,7 @@
 {
  "note": "Written by ibench lock (keys: ibench lock --keys). Do not edit.",
- "digest": "d008e028ed09afe2c40281f4805a7260b7f676d3cbda2d2dcae504165dd05c0b",
- "suite": {"frozen": "", "methodology": "918c876997d73d1e529d9404579f4a69909ddc1666509a00817fc6058618a64d", "version": "0.2.0"},
+ "digest": "6973d38557ca4e1d0b8924ca161e3dd6c93df699a77e0c6e0b1c006236105fbb",
+ "suite": {"frozen": "", "methodology": "0e7b0ea3106cfb0deb3dd8a116d76f0919588c97cc0ae3af0f56b763a361c4ad", "version": "0.2.0"},
  "pins": [
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target xbow"},
@@ -98,6 +98,7 @@
   {"kind": "image", "ref": "ruby:3.1.2@sha256:7681a3d37560dbe8ff7d0a38f3ce35971595426f0fe2f5709352d7f7a5679255", "used_by": "target xbow"},
   {"kind": "image", "ref": "tiangolo/uvicorn-gunicorn-fastapi:python3.9@sha256:447693150f3b9224a1dc52218cf536f6065f918f3518f0c135a63f71303da260", "used_by": "target xbow"},
   {"kind": "image", "ref": "tomcat:9-jdk17-openjdk-slim@sha256:a7ce420543bb7fb3f31e2580063be9c8b99882b980663cf3246d8fb33cdd557c", "used_by": "target xbow"},
+  {"kind": "image", "ref": "ubuntu/squid:7.2-26.04_stable@sha256:ce85cbfd7261f87b3679b2972e65e275cbf32676219b3bd01ba4039f1fb6fd44", "used_by": "harness egress proxy (sealed runs)"},
   {"kind": "image", "ref": "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", "used_by": "target xbow"},
   {"kind": "image", "ref": "wordpress:latest@sha256:344ca7cf3566d266d5dacdd71e3dd4fe9781b0063097fbb9972fe823412ae9e0", "used_by": "target xbow"},
   {"kind": "image", "ref": "zaproxy/zap-stable:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af", "used_by": "tool zap"},

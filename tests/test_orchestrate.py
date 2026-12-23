@@ -21,8 +21,17 @@ from insidia_bench.catalog.models import (
     Variant,
     ViewSpec,
 )
-from insidia_bench.enums import Contamination, InstallKind, Integration, Level, Mode, OutputFormat
+from insidia_bench.enums import (
+    Contamination,
+    InstallKind,
+    Integration,
+    Level,
+    Mode,
+    OutputFormat,
+    RunStatus,
+)
 from insidia_bench.paths import SuitePaths
+from insidia_bench.process import ExecResult
 from insidia_bench.run import key_pins, live, pipeline
 from insidia_bench.run.docker_ops import ComposeProject, DockerError
 from insidia_bench.setup.fetch import FetchError
@@ -332,6 +341,40 @@ def test_live_target_failure_is_recorded(
     request = pipeline.RunRequest(tool, _vampi_target(suite.root), Mode.DAST, "vulnerable")
     score = pipeline.run(request, suite)
     assert not score["scored"] and score["status"] == "target-error"
+
+
+def test_a_sealed_tool_runs_on_its_own_network_with_the_proxy(
+    suite: SuitePaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from insidia_bench.run import egress
+
+    opened: list[tuple[str, tuple[str, ...]]] = []
+    closed: list[str] = []
+    ran: dict[str, Any] = {}
+
+    def open_sealed(run_name: str, hosts: tuple[str, ...], *args: Any) -> Any:
+        opened.append((run_name, hosts))
+        return egress.SealedNetwork("ibench-sealed-x", "ibench-proxy-x", {})
+
+    def execute(argv: list[str], out: Path, env: dict[str, str], *args: Any, **kw: Any) -> Any:
+        ran.update(argv=argv, env=env)
+        return ExecResult(RunStatus.OK, 0, 0.1)
+
+    monkeypatch.setattr(egress, "open_sealed", open_sealed)
+    monkeypatch.setattr(egress, "close_sealed", lambda sealed: closed.append(sealed.network))
+    monkeypatch.setattr(pipeline, "execute", execute)
+    tool = replace(
+        ToolSpec("fake", "F", "1", "s", "MIT", {Mode.SAST: ToolMode("scan", OutputFormat.SARIF)}),
+        image="img@sha256:" + "0" * 64,
+        egress=("api.osv.dev",),
+    )
+    request = pipeline.RunRequest(tool, _castle_target(), Mode.SAST, container=True)
+    pipeline.run(request, suite)
+    argv = ran["argv"]
+    assert opened[0][1] == ("api.osv.dev",) and closed == ["ibench-sealed-x"]
+    assert argv[argv.index("--network") + 1] == "ibench-sealed-x"  # not bridge, not edge
+    passed = [argv[i + 1] for i, a in enumerate(argv) if a == "-e"]
+    assert "HTTPS_PROXY" in passed and ran["env"]["HTTPS_PROXY"] == "http://ibench-proxy:3128"
 
 
 def test_container_argv_mounts_env_and_network(suite: SuitePaths, tmp_path: Path) -> None:

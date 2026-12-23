@@ -14,6 +14,7 @@ source: https://github.com/example/mytool
 license: MIT
 status: available           # or not-yet-available (no adapter yet)
 env_passthrough: [MYTOOL_API_KEY]   # only these host variables reach the tool
+egress: [api.example.com]   # the only hosts a sealed run reaches (through a proxy)
 image: ghcr.io/example/mytool:2.3.1@sha256:...   # for --container (sealed) runs
 modes:
   sast:
@@ -53,7 +54,9 @@ on that network. Whenever the tool runs in a container, links the target's setup
 into `{input_dir}` (such as the OpenAPI document in `auth.json`) point at the gateway
 too. In container mode (`--container`) these are passed by name (`docker run -e NAME`),
 the adapter folder is at `/ibench/adapter`, `common.sh` is at `/ibench/common.sh`, and a
-live target is reached through its gateway on the edge network.
+live target is reached through its gateway. The container has no route out: the hosts
+the manifest lists under `egress` are reachable through a proxy set in `HTTPS_PROXY`,
+`HTTP_PROXY` and `NO_PROXY` (and their lowercase forms), and nothing else is.
 
 ## Installing the tool
 

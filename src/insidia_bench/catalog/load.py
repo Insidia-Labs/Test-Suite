@@ -340,10 +340,22 @@ TOOL_KEYS = (
     "status",
     "image",
     "env_passthrough",
+    "egress",
     "verified",
     "install",
     "notes",  # for people reading the manifest; the harness doesn't read them
 )
+
+
+_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+
+
+def _hosts(names: tuple[str, ...], ctx: str) -> tuple[str, ...]:
+    """``egress``: bare host names, so the proxy's allowlist means exactly what it says."""
+    for name in names:
+        if not _HOST_RE.fullmatch(name):
+            raise CatalogError(f"{ctx}: egress {name!r} is not a host name (no scheme or path)")
+    return names
 
 
 def _verified(data: Any, tool_id: str, modes: Mapping[Mode, ToolMode], ctx: str) -> dict[Mode, str]:
@@ -386,6 +398,7 @@ def parse_tool(data: Mapping[str, Any], ctx: str) -> ToolSpec:
         status=status,
         image=str(data.get("image", "")),
         env_passthrough=_strings(data, "env_passthrough"),
+        egress=_hosts(_strings(data, "egress"), ctx),
         verified=_verified(data.get("verified"), tool_id, modes, ctx),
         install=parse_install(data.get("install"), f"{ctx} [install]"),
     )

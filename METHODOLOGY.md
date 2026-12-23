@@ -87,10 +87,15 @@ input folder (read-only), an output folder and the adapter, with no Docker
 socket, so those results are labelled "sealed". The container runs the suite
 tools image (`ibench tools image`): a pinned base image plus exactly the pinned
 tool versions, tagged by a hash of its contents, so a different tool version
-gives a different tag. Against a live target, the tool container joins only the
-edge network, where it can reach the gateway (and the internet, for its own model
-API) but not the target's other services. Published numbers should come from
-container mode. Tools that run Docker themselves (ZAP) can't run sealed.
+gives a different tag. The tool container sits alone on a network of its own that
+Docker marks internal, so it has no route to the internet or the host. A live
+target's gateways join that network (the target's other services don't), and the
+pinned rules and databases tools scan with are mounted read-only. The only way out is
+a pinned forward proxy that allows just the hosts the tool's manifest lists under
+`egress` (OSV-Scanner's `api.osv.dev`, a model API); a tool that lists none has no way
+out at all, so it can't look up a target's published solutions. Published numbers
+should come from container mode. Tools that run Docker themselves (ZAP) can't run
+sealed.
 
 ### 1.4 Everything is pinned
 

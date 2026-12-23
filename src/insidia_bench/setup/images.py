@@ -20,12 +20,17 @@ from insidia_bench.process import Runner
 from insidia_bench.setup.tools import PIP_PYTHON, ToolInstallError, bin_dir, commands
 
 # The harness's own images, pinned by digest: the port gateway and the egress probe in
-# front of live targets, and the base of the tools image.
+# front of live targets, the forward proxy sealed tools reach the internet through, and
+# the base of the tools image.
 GATEWAY_IMAGE = (
     "alpine/socat:1.8.1.3@sha256:71131702f671a88b3808a70b7330f9679cd9b9933adcafadc191508edfe55bba"
 )
 PROBE_IMAGE = (
     "curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93"
+)
+PROXY_IMAGE = (
+    "ubuntu/squid:7.2-26.04_stable"
+    "@sha256:ce85cbfd7261f87b3679b2972e65e275cbf32676219b3bd01ba4039f1fb6fd44"
 )
 BASE_IMAGE = (
     "python:3.12-slim-bookworm"

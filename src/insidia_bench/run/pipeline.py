@@ -30,7 +30,7 @@ from insidia_bench.paths import SuitePaths
 from insidia_bench.process import ExecResult, execute, final_status, render_command
 from insidia_bench.provenance import lock_digest, suite_commit
 from insidia_bench.records import RunRecord, Score, save_path_map
-from insidia_bench.run import container, live
+from insidia_bench.run import container, egress, live
 from insidia_bench.run.adapter_check import tool_env
 from insidia_bench.run.docker_ops import DockerError
 from insidia_bench.run.isolation import EDGE_NETWORK, IsolationError, gateway_name
@@ -344,19 +344,41 @@ def _execute_tool(
         if target and network:  # a tool that starts its own container joins the target's
             env["IBENCH_DOCKER_NETWORK"] = network
         return execute(command, run_dir / "out", env, request.wall_seconds, run_dir)
-    env["IBENCH_TOOL_DATA"] = f"{CONTAINER_ROOT}/tool-data"  # mounted read-only
-    names = tuple(
-        sorted(n for n in env if n.startswith("IBENCH_") or n in request.tool.env_passthrough)
-    )
-    plan = _container_plan(request, run_dir, view_dir, paths, network, names)
-    return execute(
-        container.argv(command, plan),
-        run_dir / "out",
-        env,
-        request.wall_seconds,
-        run_dir,
-        on_timeout=lambda: container.kill(plan.name),
-    )
+    return _execute_sealed(request, command, env, run_dir, (view_dir, paths), target)
+
+
+def _execute_sealed(
+    request: RunRequest,
+    command: list[str],
+    env: dict[str, str],
+    run_dir: Path,
+    where: tuple[str, SuitePaths],
+    target: live.LiveTarget | None,
+) -> ExecResult:
+    """A sealed run: the tool alone on an internal network with the target's gateways,
+    reaching the internet only through the egress proxy, and only the hosts its
+    manifest lists. ``where`` is the view folder and the suite's paths."""
+    view_dir, paths = where
+    services = [gateway_name(e) for e in target.exposes] if target else []
+    gateways = egress.gateway_containers(target.project.name, services) if target else {}
+    private = paths.private(run_dir.name)
+    sealed = egress.open_sealed(run_dir.name, request.tool.egress, gateways, private)
+    try:
+        proxy_env = sealed.env()
+        env |= {"IBENCH_TOOL_DATA": f"{CONTAINER_ROOT}/tool-data", **proxy_env}  # data: ro
+        passed = set(request.tool.env_passthrough) | set(proxy_env)
+        names = tuple(sorted(n for n in env if n.startswith("IBENCH_") or n in passed))
+        plan = _container_plan(request, run_dir, view_dir, paths, sealed.network, names)
+        return execute(
+            container.argv(command, plan),
+            run_dir / "out",
+            env,
+            request.wall_seconds,
+            run_dir,
+            on_timeout=lambda: container.kill(plan.name),
+        )
+    finally:
+        egress.close_sealed(sealed)
 
 
 def _reported_version(run_dir: Path) -> str:

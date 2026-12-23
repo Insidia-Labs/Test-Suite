@@ -70,6 +70,7 @@ def collect(catalog: Catalog, root: Path) -> list[Pin]:
     pins: set[Pin] = {
         Pin(PinKind.IMAGE, images.GATEWAY_IMAGE, "harness gateway"),
         Pin(PinKind.IMAGE, images.PROBE_IMAGE, "harness probes"),
+        Pin(PinKind.IMAGE, images.PROXY_IMAGE, "harness egress proxy (sealed runs)"),
         Pin(PinKind.IMAGE, images.BASE_IMAGE, "harness tools image"),
         Pin(PinKind.PYPI, f"uv=={images.UV_VERSION}", "harness tools image"),
     }
