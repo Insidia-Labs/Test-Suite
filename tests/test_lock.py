@@ -4,6 +4,7 @@ import hashlib
 import json
 import subprocess
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -56,7 +57,7 @@ def test_repo_lock_file_is_up_to_date() -> None:
 def test_write_then_stale_reports_added_and_removed_pins(tmp_path: Path) -> None:
     pins = [Pin("pypi", "a==1", "tool x"), Pin("image", "b:1@sha256:" + "0" * 64, "harness")]
     assert suite_lock.stale(tmp_path, pins) == [f"{suite_lock.LOCK_FILE} is missing"]
-    digest = suite_lock.write(tmp_path, pins, {})
+    digest = suite_lock.write(tmp_path, pins, {}, FREEZE)
     document = json.loads((tmp_path / suite_lock.LOCK_FILE).read_text())
     assert document["digest"] == digest and len(document["pins"]) == 2
     assert suite_lock.stale(tmp_path, pins) == []
@@ -65,17 +66,50 @@ def test_write_then_stale_reports_added_and_removed_pins(tmp_path: Path) -> None
         "+ pypi a==2 (tool x)",
         f"- image b:1@sha256:{'0' * 64} (harness)",
     ]
-    assert suite_lock.write(tmp_path, changed, {}) != digest
+    assert suite_lock.write(tmp_path, changed, {}, FREEZE) != digest
 
 
 def test_answer_key_digests_are_pinned_in_the_lock_file(tmp_path: Path) -> None:
     pins = [Pin("pypi", "a==1", "tool x")]
-    plain = suite_lock.write(tmp_path, pins, {})
-    pinned = suite_lock.write(tmp_path, pins, {"t:k@v": "b" * 64})
+    plain = suite_lock.write(tmp_path, pins, {}, FREEZE)
+    pinned = suite_lock.write(tmp_path, pins, {"t:k@v": "b" * 64}, FREEZE)
     assert pinned != plain  # a re-pinned key changes the lock's digest
     assert provenance.pinned_keys(tmp_path) == {"t:k@v": "b" * 64}
     assert provenance.lock_digest(tmp_path) == pinned
     assert suite_lock.stale(tmp_path, pins) == []  # --check compares pins only
+
+
+FREEZE = suite_lock.Freeze("0.2.0", "2026-12-23", "m" * 64)
+
+
+def test_a_frozen_version_keeps_its_rules_and_answer_keys(tmp_path: Path) -> None:
+    keys = {"t:k@v": "a" * 64}
+    suite_lock.write(tmp_path, [], keys, FREEZE)
+    assert suite_lock.recorded_freeze(tmp_path) == FREEZE
+    assert suite_lock.freeze_problems(tmp_path, FREEZE, {**keys, "t:new@v": "c" * 64}) == []
+    rules = replace(FREEZE, methodology="n" * 64)
+    assert "METHODOLOGY.md" in suite_lock.freeze_problems(tmp_path, rules, keys)[0]
+    changed = suite_lock.freeze_problems(tmp_path, FREEZE, {"t:k@v": "b" * 64})
+    assert "t:k@v" in changed[0] and "new version" in changed[-1]
+    bumped = replace(rules, version="0.3.0", frozen="2027-01-05")
+    assert suite_lock.freeze_problems(tmp_path, bumped, {"t:k@v": "b" * 64}) == []
+    older = replace(bumped, version="0.1.9")
+    assert "not newer" in suite_lock.freeze_problems(tmp_path, older, keys)[0]
+    suite_lock.write(tmp_path, [], keys, replace(FREEZE, frozen=""))  # still being made
+    assert suite_lock.freeze_problems(tmp_path, rules, {"t:k@v": "b" * 64}) == []
+
+
+def test_the_suite_version_and_freeze_date_agree_everywhere() -> None:
+    import tomllib
+
+    from insidia_bench import FREEZE_DATE, __version__
+
+    project = tomllib.loads((SUITE_ROOT / "pyproject.toml").read_text())["project"]
+    assert project["version"] == __version__
+    methodology = (SUITE_ROOT / "METHODOLOGY.md").read_text()
+    state = f"frozen on **{FREEZE_DATE}**" if FREEZE_DATE else "not frozen yet"
+    assert f"Suite version **{__version__}**, {state}" in methodology
+    assert suite_lock.recorded_freeze(SUITE_ROOT) == suite_lock.current_freeze(SUITE_ROOT)
 
 
 class Git:
@@ -164,6 +198,8 @@ def test_cli_lock_writes_and_checks(
     root = tmp_path / "suite"
     for folder in ("targets", "tools", "models", "profiles"):
         shutil.copytree(SUITE_ROOT / folder, root / folder)
+    shutil.copy(SUITE_ROOT / "METHODOLOGY.md", root / "METHODOLOGY.md")
+    monkeypatch.setattr(suite_lock, "FREEZE_DATE", "2026-12-23")  # a frozen version
     monkeypatch.setenv("IBENCH_ROOT", str(root))
     assert cli.main(["lock", "--check"]) == 1
     assert "is missing" in capsys.readouterr().out
@@ -172,6 +208,12 @@ def test_cli_lock_writes_and_checks(
     assert cli.main(["lock", "--check"]) == 0
     keys = {"castle:castle@default": "b" * 64}
     lock_file = root / suite_lock.LOCK_FILE
-    suite_lock.write(root, suite_lock.collect(load_catalog(root), root), keys)
+    freeze = suite_lock.current_freeze(root)
+    suite_lock.write(root, suite_lock.collect(load_catalog(root), root), keys, freeze)
     assert cli.main(["lock"]) == 0  # rewriting the pins keeps the pinned keys
     assert provenance.pinned_keys(root) == keys and lock_file.is_file()
+    capsys.readouterr()
+    methodology = root / "METHODOLOGY.md"
+    methodology.write_text(methodology.read_text().replace("## 1. Rules", "## 1. Rules\n\nNew."))
+    assert cli.main(["lock", "--check"]) == 1  # a rule changed under a frozen version
+    assert cli.main(["lock"]) == 1 and "new version" in capsys.readouterr().out

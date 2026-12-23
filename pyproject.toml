@@ -1,6 +1,6 @@
 [project]
 name = "insidia-bench"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tool-agnostic security testing suite: pinned targets, sealed answer keys, one scorer for every tool."
 readme = "README.md"
 requires-python = ">=3.14"

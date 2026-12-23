@@ -1,6 +1,7 @@
 {
  "note": "Written by ibench lock (keys: ibench lock --keys). Do not edit.",
- "digest": "932d5941fc5de39f4a604cf5ed7a8d9dde53e4ea660a9794abb27402ab0aaa71",
+ "digest": "d008e028ed09afe2c40281f4805a7260b7f676d3cbda2d2dcae504165dd05c0b",
+ "suite": {"frozen": "", "methodology": "918c876997d73d1e529d9404579f4a69909ddc1666509a00817fc6058618a64d", "version": "0.2.0"},
  "pins": [
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target xbow"},

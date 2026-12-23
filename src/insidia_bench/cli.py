@@ -390,31 +390,42 @@ def cmd_lock(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> i
     --keys), check it is up to date (--check), or check every pin upstream (--online)."""
     pins = suite_lock.collect(catalog, paths.root)
     if args.online:
-        problems = suite_lock.check_online(pins)
-        for problem in problems:
-            pin = problem.pin
-            print(f"{problem.status}: {pin.kind} {pin.ref} ({pin.used_by}): {problem.detail}")
-        gone = sum(p.status == PinStatus.MISSING for p in problems)
-        print(f"{len(pins)} pins checked: {gone} gone upstream, {len(problems) - gone} not checked")
-        return 1 if problems else 0
-    changes = suite_lock.stale(paths.root, pins)
-    for line in changes:
-        print(line)
-    if args.check:
-        state = "out of date: run ibench lock" if changes else "up to date"
-        print(f"{suite_lock.LOCK_FILE} is {state}")
-        return 1 if changes else 0
+        return _lock_online(pins)
     keys = provenance.pinned_keys(paths.root)
     if args.keys:
         built, skipped = key_pins.digests(catalog.targets.values(), paths)
         for line in skipped:
             print(f"not rebuilt (any old pin stays): {line}")
         keys = {**keys, **built}
-    digest = suite_lock.write(paths.root, pins, keys)
+    freeze = suite_lock.current_freeze(paths.root)
+    problems = suite_lock.freeze_problems(paths.root, freeze, keys)
+    changes = suite_lock.stale(paths.root, pins)
+    if suite_lock.recorded_freeze(paths.root) != freeze and not problems:
+        when = f"frozen on {freeze.frozen}" if freeze.frozen else "not frozen yet"
+        changes.append(f"+ suite {freeze.version}, {when}")
+    for line in [*changes, *problems]:
+        print(line)
+    if args.check:
+        state = "out of date: run ibench lock" if changes else "up to date"
+        print(f"{suite_lock.LOCK_FILE} is {state}")
+        return 1 if changes or problems else 0
+    if problems:
+        return 1
+    digest = suite_lock.write(paths.root, pins, keys, freeze)
     print(
         f"{suite_lock.LOCK_FILE}: {len(pins)} pins, {len(keys)} answer keys, digest {digest[:16]}"
     )
     return 0
+
+
+def _lock_online(pins: Sequence[suite_lock.Pin]) -> int:
+    problems = suite_lock.check_online(pins)
+    for problem in problems:
+        pin = problem.pin
+        print(f"{problem.status}: {pin.kind} {pin.ref} ({pin.used_by}): {problem.detail}")
+    gone = sum(p.status == PinStatus.MISSING for p in problems)
+    print(f"{len(pins)} pins checked: {gone} gone upstream, {len(problems) - gone} not checked")
+    return 1 if problems else 0
 
 
 def cmd_docs(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
@@ -430,7 +441,8 @@ def cmd_docs(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> i
 
 
 def cmd_doctor(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    print(f"ibench {__version__} (frozen {FREEZE_DATE}), root {paths.root}")
+    state = f"frozen {FREEZE_DATE}" if FREEZE_DATE else "not frozen yet"
+    print(f"ibench {__version__} ({state}), root {paths.root}")
     print(f"answer-key plugins: {', '.join(sorted(REGISTRY))}")
     has_docker = docker_available()
     print(f"docker: {'ok' if has_docker else 'not available (live targets will not run)'}")
