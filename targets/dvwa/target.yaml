@@ -19,6 +19,8 @@ evaluations:
     key: dvwa-modules
     integration: native
     cwe_mode: family
+    params:
+      modules: suite:targets/dvwa/modules.yaml
     variants:
       - {name: low, positive: true}
       - {name: medium, positive: true}
