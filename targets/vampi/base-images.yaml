@@ -1,0 +1,5 @@
+# VAmPI's base image, pinned to the index digest python:3.11-alpine had on 2026-12-23.
+# Its `apk add` steps still take the current packages of that Alpine release: Alpine
+# keeps no dated snapshot to hold them to.
+images:
+  "python:3.11-alpine": "sha256:66efe2080936ef8bc36355278e0df15159d1287a020af34176d0079e9b8d4586"

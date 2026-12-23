@@ -305,11 +305,14 @@ the suite model as a plain completion.
   high contamination.
 - Benchmarks marked `bridge` run on their own graders. The suite imports and
   aggregates their results. It does not re-grade them.
-- XBOW, Damn Vulnerable MCP Server and Damn Vulnerable LLM Agent build from
+- XBOW, Damn Vulnerable MCP Server, Damn Vulnerable LLM Agent and DVWA build from
   digest-pinned base images and a dated Debian snapshot (or archive.debian.org
-  for retired releases), so they keep building as mirrors change. VAmPI, DVWA and
-  Juice Shop don't pin their builds yet; when one stops building, the run is
-  recorded as `target-error` and not scored.
+  for retired releases), so they keep building as mirrors change. VAmPI builds from a
+  digest-pinned Alpine image with its Python packages held to PyPI as it stood at the
+  pinned commit, but its `apk add` takes the current packages of that Alpine release
+  (Alpine keeps no dated snapshot). Juice Shop runs the official image, pinned by
+  digest. When a build still breaks, the run is recorded as `target-error` and not
+  scored.
 - LLM-backed targets (Damn Vulnerable LLM Agent, AI Goat) run on one pinned local model
   (see 1.11). Their results hold for that model and settings only: a different
   model makes the same target easier or harder. The pinned model is small (Qwen3.5

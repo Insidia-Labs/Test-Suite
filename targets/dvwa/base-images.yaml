@@ -1,0 +1,6 @@
+# DVWA's base images, pinned to the index digests they had on 2026-12-23, the date of
+# the Debian snapshot its apt-get step is held to, so installed packages never outrun it.
+# composer:latest is the Composer stage its Dockerfile copies the binary from.
+images:
+  "docker.io/library/php:8-apache": "sha256:2d32fba858407e43fb6693f2c90054dede2f4277c74380910c4482f4091491ac"
+  "composer:latest": "sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e"

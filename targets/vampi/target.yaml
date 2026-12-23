@@ -28,6 +28,8 @@ runtime:
   compose: suite:targets/vampi/compose.yml
   expose: [{service: vampi, port: 5000}]
   setup: targets/vampi/setup.sh
+  base_images: suite:targets/vampi/base-images.yaml
+  pip_constraints: suite:targets/vampi/pip-constraints.txt
 notes: >-
   Upstream docker-compose.yaml runs both variants with fixed container names; the suite
   runs one service and sets `vulnerable` per variant. The root endpoint reports the

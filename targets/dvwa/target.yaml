@@ -31,6 +31,8 @@ runtime:
   expose: [{service: dvwa, port: 80}]
   setup: targets/dvwa/setup.sh
   base_path: /
+  apt_snapshot: 20261223T000000Z
+  base_images: suite:targets/dvwa/base-images.yaml
 notes: >-
   Upstream compose.yml pulls ghcr.io/digininja/dvwa:latest; the suite builds from the
   pinned checkout instead. setup.sh creates the database, logs in with DVWA's documented
