@@ -73,6 +73,23 @@ def test_view_skips_symlinks_and_copies_binary(tmp_path: Path) -> None:
     build_view(src, tmp_path / "view", ViewSpec())  # rebuilding replaces the old view
 
 
+def test_agent_files_and_git_are_left_out_at_any_depth(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    for rel in (
+        "CLAUDE.md",
+        "frontend/CLAUDE.md",
+        "docs/AGENTS.md",
+        "pkg/.cursor/rules.md",
+        "vendor/lib/.git",
+        "sub/.github/copilot-instructions.md",
+        "app/main.py",
+        "notes/claude.md.txt",
+    ):
+        write(src, rel, "x")
+    result = build_view(src, tmp_path / "view", ViewSpec())
+    assert sorted(result.path_map) == ["app/main.py", "notes/claude.md.txt"]
+
+
 def test_matches_any_and_transform() -> None:
     assert matches_any("test/api/x.ts", ["test"])
     assert matches_any("expectedresults-1.2.csv", ["expectedresults-*.csv"])
