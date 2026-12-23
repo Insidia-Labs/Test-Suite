@@ -161,7 +161,7 @@ out = pathlib.Path(sys.argv[2])
 
 
 def _checked_tool(root: Path, body: str) -> ToolSpec:
-    write(root, "adapters/demo/sast.py", body)
+    write(root, "tools/demo/sast.py", body)
     command = f"{sys.executable} {{adapter_dir}}/sast.py {{source_dir}} {{out_dir}}"
     return ToolSpec(
         "demo",

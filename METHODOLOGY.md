@@ -92,9 +92,9 @@ container mode. Tools that run Docker themselves (ZAP) can't run sealed.
 
 Each target is pinned to a full git commit (or an archive SHA-256). The fetcher
 refuses to continue if the checked-out commit is different, and resets a cached
-checkout that a build or container wrote into. Tool versions are pinned in
-`catalog/tools/`, and `itsuite tools install` installs exactly those versions:
-release downloads are kept only if their SHA-256 matches the manifest, Python
+checkout that a build or container wrote into. Tool versions are pinned in the
+tool manifests (`tools/<id>/tool.yaml`), and `itsuite tools install` installs
+exactly those versions: release downloads are kept only if their SHA-256 matches the manifest, Python
 tools get exact `==` pins, and images are pulled by digest. Each adapter refuses
 any other version. Helper images (the port gateway and the egress probe)
 are pinned by tag and digest in `src/itsuite/isolation.py`.
@@ -163,7 +163,7 @@ reason, a key with no negative cases (real CVEs, Juice Shop) reports recall only
 Its precision is shown as empty, not as a perfect 1.0.
 
 A person decides with `itsuite adjudicate mark <run> <index> --verdict real|not-real
---by <name>`. The decision is written to `adjudications/<target>.yaml` in the repo,
+--by <name>`. The decision is written to `targets/<id>/adjudications.yaml` in the repo,
 so it is reviewed and versioned like the rest of the suite. It is about a location
 and CWE in the target, not about the tool that reported it, so it applies to every
 tool's findings there. Scores show adjudicated findings in their own block (real,
@@ -202,7 +202,7 @@ scores well only there may be remembering answers rather than finding bugs.
 
 Some targets are an LLM application, so how easy they are depends on the model
 behind them. Every tool meets the same model: a pinned build
-(`catalog/models/`, a Hugging Face repo at a full revision) served by a pinned
+(`models/`, a Hugging Face repo at a full revision) served by a pinned
 vLLM on the host with a fixed seed and fixed server settings. Each target keeps its
 own sampling settings (DVLA uses temperature 0, AI Goat 0.9, so AI Goat's replies
 vary between runs and should be run with `--repeat`).

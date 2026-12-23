@@ -53,9 +53,9 @@ def find_root(start: Path) -> Path:
     if env:
         return Path(env).resolve()
     for folder in (start, *start.parents):
-        if (folder / "catalog" / "targets").is_dir():
+        if (folder / "targets").is_dir() and (folder / "tools").is_dir():
             return folder
-    raise CatalogError("not inside the suite (no catalog/targets); set ITS_ROOT")
+    raise CatalogError("not inside the suite (no targets/ and tools/); set ITS_ROOT")
 
 
 def _print_table(rows: Sequence[Sequence[str]]) -> None:
@@ -118,7 +118,7 @@ def cmd_fetch(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
 def _request(args: argparse.Namespace, catalog: Catalog, profile: Profile | None) -> RunRequest:
     tool = catalog.tools[args.tool]
     if tool.status != ToolStatus.AVAILABLE:
-        raise RunError(f"{tool.id} is {tool.status}; see catalog/tools/{tool.id}.yaml")
+        raise RunError(f"{tool.id} is {tool.status}; see tools/{tool.id}/tool.yaml")
     return RunRequest(
         tool=tool,
         target=catalog.targets[args.target],

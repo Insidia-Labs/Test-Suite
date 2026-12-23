@@ -1,7 +1,7 @@
 # Adapter contract
 
-Every tool plugs in the same way: a manifest in `catalog/tools/<id>.yaml` and a
-script per mode in `adapters/<id>/`. The harness never imports a tool. It runs the
+Every tool plugs in the same way: a folder `tools/<id>/` with a manifest,
+`tool.yaml`, and a script per mode. The harness never imports a tool. It runs the
 adapter and reads what it wrote.
 
 ## Manifest
@@ -35,7 +35,7 @@ the run before anything starts.
 | `{source_dir}` | The view: the target's source with answer files and markers removed. Empty for black-box modes. |
 | `{out_dir}` | Where the tool writes its output |
 | `{input_dir}` | Read-only inputs: `auth.json` from the target's setup, `task.md` for task targets |
-| `{adapter_dir}` | This tool's `adapters/<id>/` folder |
+| `{adapter_dir}` | This tool's `tools/<id>/` folder |
 
 There is deliberately no placeholder for the variant or the task id. A tool that
 knew it was on the `patched` variant, or which CVE a task is, would have the
@@ -77,7 +77,7 @@ uv run itsuite check-adapter --tool mytool --mode sast --source /path/to/code
    it didn't finish. Translate your tool's exit codes: many exit 1 when they find
    something. A non-zero exit, a timeout or a missing output file means the run is
    not scored. It never counts as "found nothing".
-2. **Check the version.** Use `require_version` from `adapters/common.sh`. It
+2. **Check the version.** Use `require_version` from `tools/common.sh`. It
    refuses a different version (exit 3) and records the exact version string in
    `out/tool-version.txt`, which goes into the run record.
 3. **Use what the target hands you.** If `{input_dir}/auth.json` exists, use it.
@@ -118,7 +118,7 @@ uv run itsuite check-adapter --tool mytool --mode sast --source /path/to/code
 - **shellcheck** runs on every adapter script in CI. Point it at `common.sh` with a
   `# shellcheck source=../common.sh` line above the `source` line.
 - **Keep helpers in their own files.** Logic longer than a line goes in a Python file
-  beside the script (as `adapters/zap/plan.py` does), not a heredoc, so ruff checks it.
+  beside the script (as `tools/zap/plan.py` does), not a heredoc, so ruff checks it.
   Helpers run on the tools image's Python or the host's, so they keep to Python 3.12.
 - **tests/test_adapters.py** runs each adapter against a fake of its tool: it must
   refuse a different version, exit 0 only when the tool finished, and leave the output

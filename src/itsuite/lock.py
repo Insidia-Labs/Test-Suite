@@ -128,7 +128,7 @@ def _file_pins(root: Path) -> list[Pin]:
     """Image digests in the suite's Dockerfiles and adapter scripts, and a script's pinned
     ``commit="..."`` together with the git URL it clones (Nuclei's templates)."""
     files = sorted((root / "targets").glob("**/Dockerfile")) + sorted(
-        (root / "adapters").glob("**/*.sh")
+        (root / "tools").glob("**/*.sh")
     )
     pins = []
     for path in files:

@@ -197,9 +197,7 @@ def _values(
         "source_dir": (f"{base}/src" if inside else view_dir) if view_dir else "",
         "out_dir": f"{base}/out" if inside else str(run_dir / "out"),
         "input_dir": f"{base}/input" if inside else str(run_dir / "input"),
-        "adapter_dir": f"{base}/adapter"
-        if inside
-        else str(paths.root / "adapters" / request.tool.id),
+        "adapter_dir": f"{base}/adapter" if inside else str(paths.root / "tools" / request.tool.id),
     }
 
 
@@ -222,8 +220,8 @@ def _container_plan(
         name=f"its-tool-{run_dir.name.lower()}",
         run_dir=run_dir,
         view_dir=view_dir,
-        adapter_dir=paths.root / "adapters" / request.tool.id,
-        common_sh=paths.root / "adapters" / "common.sh",
+        adapter_dir=paths.root / "tools" / request.tool.id,
+        common_sh=paths.root / "tools" / "common.sh",
         network=network,
         env_names=env_names,
     )

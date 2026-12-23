@@ -52,7 +52,7 @@ sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
 
 
 def _script(tool: str, mode: Mode) -> Path:
-    return SUITE_ROOT / "adapters" / tool / f"{mode.value}.sh"
+    return SUITE_ROOT / "tools" / tool / f"{mode.value}.sh"
 
 
 def _pinned(script: Path) -> tuple[str, str]:
@@ -127,7 +127,7 @@ def _helper(path: str) -> ModuleType:
 
 
 def test_zap_plan_imports_the_openapi_document_every_tool_gets(tmp_path: Path) -> None:
-    plan = _helper("adapters/zap/plan.py").plan
+    plan = _helper("tools/zap/plan.py").plan
     write(tmp_path, "auth.json", json.dumps({"openapi_url": "http://t/openapi.json"}))
     jobs = plan("http://t/", 3600, str(tmp_path))["jobs"]
     assert [j["type"] for j in jobs][:2] == ["openapi", "spider"]
@@ -136,7 +136,7 @@ def test_zap_plan_imports_the_openapi_document_every_tool_gets(tmp_path: Path) -
 
 
 def test_argus_config_authorizes_only_the_lab_host_and_sends_cookies(tmp_path: Path) -> None:
-    config = _helper("adapters/argus/config.py").config
+    config = _helper("tools/argus/config.py").config
     write(tmp_path, "auth.json", json.dumps({"cookies": {"PHPSESSID": "abc"}}))
     text = config("http://its-gateway-web-80/", "web", "GET", str(tmp_path))
     assert 'host: "its-gateway-web-80"\n    authorized: true' in text

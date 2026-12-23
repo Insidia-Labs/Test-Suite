@@ -1,7 +1,7 @@
 """Container (sealed) mode: the tool runs in its own image and sees only what is mounted.
 
 Mounted: the view (read-only), the input folder (read-only), the out folder, the
-tool's adapter folder and ``adapters/common.sh`` (read-only). Nothing else from the
+tool's folder and ``tools/common.sh`` (read-only). Nothing else from the
 host, and no Docker socket, so the answer cache and the target's images are out of
 reach. Against a live target the tool joins only the edge network, where it can
 reach the gateway and the internet (for its own model API) but not the target's

@@ -54,7 +54,7 @@ def check(
         "source_dir": source,
         "out_dir": str(out_dir),
         "input_dir": str(input_dir),
-        "adapter_dir": str(root / "adapters" / tool.id),
+        "adapter_dir": str(root / "tools" / tool.id),
     }
     env = tool_env(tool, root / ".cache", {f"ITS_{k.upper()}": v for k, v in values.items()})
     result = execute(render_command(tool_mode.command, values), out_dir, env, timeout_s, work)

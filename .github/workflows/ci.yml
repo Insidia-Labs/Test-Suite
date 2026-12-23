@@ -31,11 +31,11 @@ jobs:
       - name: Install
         run: uv sync --locked --extra dev
       - name: Lint
-        run: uv run ruff check src tests scripts adapters
+        run: uv run ruff check src tests scripts tools
       - name: Format
-        run: uv run ruff format --check src tests scripts adapters
+        run: uv run ruff format --check src tests scripts tools
       - name: Shell scripts
-        run: uv run shellcheck -x -P SCRIPTDIR adapters/common.sh adapters/*/*.sh targets/*/*.sh
+        run: uv run shellcheck -x -P SCRIPTDIR tools/common.sh tools/*/*.sh targets/*/*.sh
       - name: Types
         run: uv run ty check
       - name: Security lint of the harness

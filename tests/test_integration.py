@@ -27,7 +27,7 @@ CATALOG = load_catalog(SUITE_ROOT)
 
 @pytest.fixture
 def suite(tmp_path: Path) -> SuitePaths:
-    for name in ("catalog", "adapters", "targets", "profiles", "adjudications"):
+    for name in ("targets", "tools", "models", "profiles"):
         (tmp_path / name).symlink_to(SUITE_ROOT / name)
     (tmp_path / ".cache").mkdir()
     for name in ("src", "tools", "prepared"):

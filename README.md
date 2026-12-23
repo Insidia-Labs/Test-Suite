@@ -78,13 +78,15 @@ LLM-backed targets need are in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 ## Layout
 
 ```
-catalog/targets/   one manifest per target: pin, license, level, evaluations
-catalog/tools/     one manifest per tool: version, modes, adapter commands
-catalog/models/    the pinned model LLM-backed targets run on
+targets/<id>/      everything about one target: target.yaml (pin, license, level,
+                   evaluations), and when it has them its compose file, setup script,
+                   transcribed answer list and adjudications.yaml (people's decisions
+                   on findings outside the answer key)
+tools/<id>/        everything about one tool: tool.yaml (version, modes, adapter
+                   commands) and one adapter script per mode, following ADAPTERS.md
+tools/common.sh    helpers every adapter sources
+models/            the pinned model LLM-backed targets run on
 profiles/          smoke, standard, full
-adapters/<tool>/   one script per mode (and any helper it calls), following ADAPTERS.md
-targets/<id>/      suite-side files: compose files, setup scripts, transcribed answer lists
-adjudications/     people's decisions on findings outside the answer keys
 src/itsuite/       the harness
 scripts/           maintenance (re-checking the CWE table against MITRE)
 tests/             unit, property and adapter tests (offline), and opt-in real runs
@@ -95,10 +97,10 @@ docs/              operations, results, and the target list
 
 ```bash
 uv run pytest                                      # offline; coverage must stay at 80%+
-uv run ruff check src tests scripts adapters
-uv run ruff format --check src tests scripts adapters
-uv run shellcheck -x -P SCRIPTDIR adapters/common.sh adapters/*/*.sh targets/*/*.sh
-uv run ty check                                    # types: src, scripts, adapters
+uv run ruff check src tests scripts tools
+uv run ruff format --check src tests scripts tools
+uv run shellcheck -x -P SCRIPTDIR tools/common.sh tools/*/*.sh targets/*/*.sh
+uv run ty check                                    # types: src, scripts, tools
 uv run bandit -c pyproject.toml -r src -q
 uv run pytest -m integration --no-cov              # real runs: needs Docker and bandit
 ```

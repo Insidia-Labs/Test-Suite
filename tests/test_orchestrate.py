@@ -55,7 +55,7 @@ results = [{"ruleId": "r", "properties": {"tags": [cwe]},
 
 
 def _tool(root: Path, mode: Mode, script: str, args: str) -> ToolSpec:
-    write(root, f"adapters/fake/{mode.value}.py", script)
+    write(root, f"tools/fake/{mode.value}.py", script)
     command = f"{sys.executable} {{adapter_dir}}/{mode.value}.py {args} {{out_dir}}"
     return ToolSpec("fake", "Fake", "1", "s", "MIT", {mode: ToolMode(command, OutputFormat.SARIF)})
 
@@ -239,8 +239,8 @@ def test_container_argv_mounts_env_and_network(
     assert mounts == [
         f"{tmp_path}/out:/its/out",
         f"{tmp_path}/input:/its/input:ro",
-        f"{suite.root}/adapters/fake:/its/adapter:ro",
-        f"{suite.root}/adapters/common.sh:/its/common.sh:ro",
+        f"{suite.root}/tools/fake:/its/adapter:ro",
+        f"{suite.root}/tools/common.sh:/its/common.sh:ro",
         "/v:/its/src:ro",
     ]
     envs = [argv[i + 1] for i, a in enumerate(argv) if a == "-e"]

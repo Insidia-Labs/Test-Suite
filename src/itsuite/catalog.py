@@ -44,6 +44,8 @@ ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 SHA1_RE = re.compile(r"^[0-9a-f]{40}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 DEFAULT_VARIANT = Variant(name="default")
+TARGET_FILE = "target.yaml"  # targets/<id>/target.yaml
+TOOL_FILE = "tool.yaml"  # tools/<id>/tool.yaml
 
 
 def _field(data: Mapping[str, Any], key: str, ctx: str) -> Any:
@@ -430,24 +432,30 @@ def parse_model(data: Mapping[str, Any], ctx: str) -> ModelSpec:
     )
 
 
-def _load_dir[E](folder: Path, parse: Callable[[Mapping[str, Any], str], E]) -> dict[str, E]:
+def _load[E](
+    paths: list[Path], parse: Callable[[Mapping[str, Any], str], E], root: Path
+) -> dict[str, E]:
+    """Parse each manifest. Its id must be its folder's name (targets/<id>/target.yaml)
+    or, for one-file manifests, its file's name (profiles/<id>.yaml)."""
     items: dict[str, E] = {}
-    for path in sorted(folder.glob("*.yaml")):
+    for path in paths:
+        where = path.relative_to(root).as_posix()
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         if not isinstance(data, Mapping):
-            raise CatalogError(f"{path.name}: expected a mapping at the top level")
-        item = parse(data, path.name)
+            raise CatalogError(f"{where}: expected a mapping at the top level")
+        item = parse(data, where)
         item_id = getattr(item, "id")  # noqa: B009 - every catalog type has an id
-        if path.stem != item_id:
-            raise CatalogError(f"{path.name}: file name must match id {item_id!r}")
+        named = path.parent.name if path.name in (TARGET_FILE, TOOL_FILE) else path.stem
+        if named != item_id:
+            raise CatalogError(f"{where}: its folder or file name must match id {item_id!r}")
         items[item_id] = item
     return items
 
 
 def load_catalog(root: Path) -> Catalog:
     return Catalog(
-        targets=_load_dir(root / "catalog" / "targets", parse_target),
-        tools=_load_dir(root / "catalog" / "tools", parse_tool),
-        profiles=_load_dir(root / "profiles", parse_profile),
-        models=_load_dir(root / "catalog" / "models", parse_model),
+        targets=_load(sorted((root / "targets").glob(f"*/{TARGET_FILE}")), parse_target, root),
+        tools=_load(sorted((root / "tools").glob(f"*/{TOOL_FILE}")), parse_tool, root),
+        profiles=_load(sorted((root / "profiles").glob("*.yaml")), parse_profile, root),
+        models=_load(sorted((root / "models").glob("*.yaml")), parse_model, root),
     )

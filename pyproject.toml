@@ -44,7 +44,7 @@ src = ["src", "tests"]
 
 [tool.ruff.per-file-target-version]
 # Adapter helpers run on the tools image's Python (3.12) or the host's
-"adapters/**/*.py" = "py312"
+"tools/**/*.py" = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
@@ -60,7 +60,7 @@ python-version = "3.14"
 
 [tool.ty.src]
 # tests/ isn't checked yet: many tests still build models with plain strings
-include = ["src", "scripts", "adapters"]
+include = ["src", "scripts", "tools"]
 
 [tool.ty.terminal]
 error-on-warning = true

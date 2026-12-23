@@ -68,8 +68,8 @@ def targets_page(catalog: Catalog) -> str:
         [
             "# Targets",
             "",
-            "Written by `itsuite docs` from `catalog/targets/`; `uv run itsuite list` shows the"
-            " same live. Levels, integration and contamination are defined in"
+            "Written by `itsuite docs` from `targets/*/target.yaml`; `uv run itsuite list` shows"
+            " the same live. Levels, integration and contamination are defined in"
             " [METHODOLOGY.md](../METHODOLOGY.md).",
             "",
             "| Level | Target | Modes (integration) | Contamination |",

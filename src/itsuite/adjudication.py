@@ -2,7 +2,7 @@
 
 Real-world targets have bugs nobody labelled (VAmPI's exposed debug console, DVWA's
 default login). Those findings land in a run's ``adjudication.jsonl``. A person marks
-each one ``real`` or ``not-real``; the decision goes to ``adjudications/<target>.yaml``
+each one ``real`` or ``not-real``; the decision goes to ``targets/<id>/adjudications.yaml``
 in the repo, so it is reviewed and versioned like any other suite data.
 
 A decision is about a location and CWE in the target, not about the tool that reported
@@ -50,7 +50,7 @@ class Decision:
 
 
 def file_for(root: Path, target: str) -> Path:
-    return root / "adjudications" / f"{target}.yaml"
+    return root / "targets" / target / "adjudications.yaml"
 
 
 def _decision(item: Mapping[str, Any], where: str) -> Decision:

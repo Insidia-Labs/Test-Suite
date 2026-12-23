@@ -132,7 +132,7 @@ def test_cli_lock_writes_and_checks(
     import shutil
 
     root = tmp_path / "suite"
-    for folder in ("catalog", "profiles", "targets", "adapters"):
+    for folder in ("targets", "tools", "models", "profiles"):
         shutil.copytree(SUITE_ROOT / folder, root / folder)
     monkeypatch.setenv("ITS_ROOT", str(root))
     assert cli.main(["lock", "--check"]) == 1

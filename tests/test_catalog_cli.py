@@ -207,10 +207,10 @@ def test_notes_for_people_are_allowed() -> None:
 def _mini_suite(root: Path, evaluation: dict[str, Any], profile_variant: str = "default") -> None:
     import yaml
 
-    write(root, "catalog/targets/demo.yaml", yaml.safe_dump(_target(evaluations=[evaluation])))
+    write(root, "targets/demo/target.yaml", yaml.safe_dump(_target(evaluations=[evaluation])))
     write(
         root,
-        "catalog/tools/fake.yaml",
+        "tools/fake/tool.yaml",
         yaml.safe_dump(
             {
                 "id": "fake",
@@ -274,7 +274,7 @@ def test_validate_build_pin_files_must_exist(tmp_path: Path) -> None:
         "pip_constraints": "suite:targets/demo/pins.txt",
     }
     demo = _target(evaluations=[evaluation], runtime=runtime)
-    write(tmp_path, "catalog/targets/demo.yaml", yaml.safe_dump(demo))
+    write(tmp_path, "targets/demo/target.yaml", yaml.safe_dump(demo))
     problems = validate(load_catalog(tmp_path), tmp_path)
     assert any("bases.yaml does not exist" in p for p in problems)
     assert any("pins.txt does not exist" in p for p in problems)
@@ -293,8 +293,8 @@ def test_runtime_protocol_is_http_or_tcp() -> None:
 def test_file_name_must_match_id(tmp_path: Path) -> None:
     import yaml
 
-    write(tmp_path, "catalog/targets/other.yaml", yaml.safe_dump(_target()))
-    (tmp_path / "catalog/tools").mkdir(parents=True)
+    write(tmp_path, "targets/other/target.yaml", yaml.safe_dump(_target()))
+    (tmp_path / "tools").mkdir()
     (tmp_path / "profiles").mkdir()
     with pytest.raises(CatalogError, match="must match"):
         load_catalog(tmp_path)
@@ -321,8 +321,8 @@ def test_cli_import_upstream(
     import shutil
 
     root = tmp_path / "suite"
-    shutil.copytree(SUITE_ROOT / "catalog", root / "catalog")
-    shutil.copytree(SUITE_ROOT / "profiles", root / "profiles")
+    for folder in ("targets", "tools", "models", "profiles"):
+        shutil.copytree(SUITE_ROOT / folder, root / folder)
     monkeypatch.setenv("ITS_ROOT", str(root))
     path = write(tmp_path, "r.jsonl", json.dumps({"task_id": "a", "success": True}) + "\n")
     assert (
