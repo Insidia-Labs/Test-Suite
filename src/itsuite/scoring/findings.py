@@ -190,14 +190,6 @@ def sarif_incomplete(path: Path) -> bool:
         return False
 
 
-
-
-
-
-
-
-
-
 def load_findings(path: Path, fmt: OutputFormat) -> list[Finding]:
     if fmt == OutputFormat.SARIF:
         return parse_sarif(path)
