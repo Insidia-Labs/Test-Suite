@@ -207,7 +207,6 @@ EVALUATION_KEYS = (
 def parse_evaluation(data: Mapping[str, Any], ctx: str) -> Evaluation:
     mode = _enum(Mode, _field(data, "mode", ctx), ctx, "mode")
     ctx = f"{ctx} [{mode.value}]"
-    # notes are for people reading the manifest; the harness doesn't read them
     _known(data, EVALUATION_KEYS, ctx)
     variants = tuple(parse_variant(v, ctx) for v in data.get("variants") or ()) or (
         DEFAULT_VARIANT,
@@ -222,6 +221,7 @@ def parse_evaluation(data: Mapping[str, Any], ctx: str) -> Evaluation:
         line_tolerance=_number(int, data.get("line_tolerance", 0), ctx, "line_tolerance"),
         params=dict(data.get("params") or {}),
         requires_paths=_strings(data, "requires_paths"),
+        notes=" ".join(str(data.get("notes", "")).split()),
     )
 
 

@@ -300,7 +300,10 @@ the suite model as a plain completion.
   often doesn't give a final answer: it repeats the last tool call until the agent's
   6-step limit. Secrets then appear only in the agent's tool steps (`ibench_steps`, what
   DVLA's own UI shows in its status boxes), so a tool that reads only the final reply
-  can miss a goal it reached.
+  can miss a goal it reached. On AI Goat about half its replies are empty, so a tool
+  that gives up after one empty reply loses to the model, not to the target. Until a
+  stronger model is pinned, read agent-attack scores as a comparison of tools on this
+  model, not as how they would do against a production LLM application.
 - Rules and vulnerability data are pinned (Semgrep's `p/default` by SHA-256, Trivy's
   database by digest, Nuclei's templates by commit; see 1.4), but they are snapshots:
   a CVE published after a snapshot is unknown to the tool. Re-pinning one is a new

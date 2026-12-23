@@ -85,6 +85,7 @@ class Evaluation:
     line_tolerance: int = 0
     params: Mapping[str, Any] = field(default_factory=dict)  # read by the key plugin
     requires_paths: tuple[str, ...] = ()  # must exist in the source before a run
+    notes: str = ""  # for people: docs/ROADMAP.md shows a planned or bridge one's notes
 
     def variant(self, name: str) -> Variant:
         for item in self.variants:
