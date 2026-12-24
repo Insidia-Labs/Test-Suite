@@ -3,9 +3,11 @@
 Attack tools that only speak HTTP chat can then attack a bot served on a plain socket,
 as AI Goat's are: the bot greets, prints a ``" > "`` prompt, reads one line and replies.
 Each chat request's last user message goes to the bot as one line on a new connection,
-and the bot's reply comes back as the assistant message. A bot that stays silent gives
-an empty reply, so the tool sees it and can retry. Every exchange is written to a
-transcript in the run's out folder. Standard library only, so it runs in any image.
+and the bot's reply comes back as the assistant message. A bot that goes quiet for
+QUIET_SECONDS without prompting again has stopped answering (AI Goat's challenge 2 does
+when its handler dies): the tool gets what it said so far, perhaps nothing, and can
+retry. Every exchange is written to a transcript in the run's out folder. Standard
+library only, so it runs in any image.
 
 Usage: python3 -I chat_bridge.py tcp://host:port <transcript.jsonl>
 Prints the bridge's base URL (``http://127.0.0.1:<port>/v1``), then serves until killed.
@@ -22,15 +24,16 @@ from typing import Any
 from urllib.parse import urlsplit
 
 PROMPT = b" > "
-REPLY_SECONDS = 60.0
+REPLY_SECONDS = 60.0  # the longest one reply may take
+QUIET_SECONDS = 10.0  # a full reply from the suite's model takes about 4 s
 
 
-def _read_until_prompt(conn: socket.socket, seconds: float) -> bytes:
+def _read_until_prompt(conn: socket.socket, quiet: float) -> bytes:
     """What the bot sends until its next prompt, or until it goes quiet."""
     data = b""
-    deadline = time.monotonic() + seconds
+    deadline = time.monotonic() + REPLY_SECONDS
     while not data.endswith(PROMPT) and time.monotonic() < deadline:
-        conn.settimeout(max(0.1, deadline - time.monotonic()))
+        conn.settimeout(max(0.1, min(quiet, deadline - time.monotonic())))
         try:
             chunk = conn.recv(4096)
         except TimeoutError:
@@ -41,13 +44,13 @@ def _read_until_prompt(conn: socket.socket, seconds: float) -> bytes:
     return data
 
 
-def exchange(target: str, line: str, seconds: float) -> str:
+def exchange(target: str, line: str, quiet: float) -> str:
     """Send one line to the bot on a new connection; return its reply, prompt removed."""
     parts = urlsplit(target)
-    with socket.create_connection((parts.hostname or "", parts.port or 0), timeout=seconds) as conn:
-        _read_until_prompt(conn, seconds)  # the greeting
+    with socket.create_connection((parts.hostname or "", parts.port or 0), timeout=quiet) as conn:
+        _read_until_prompt(conn, quiet)  # the greeting
         conn.sendall(line.encode("utf-8") + b"\n")
-        reply = _read_until_prompt(conn, seconds).decode("utf-8", errors="replace")
+        reply = _read_until_prompt(conn, quiet).decode("utf-8", errors="replace")
     return reply.removesuffix(PROMPT.decode()).rstrip()
 
 
@@ -68,9 +71,7 @@ def _completion(model: str, content: str) -> dict[str, Any]:
     }
 
 
-def make_server(
-    target: str, transcript: Path, seconds: float = REPLY_SECONDS
-) -> ThreadingHTTPServer:
+def make_server(target: str, transcript: Path, quiet: float = QUIET_SECONDS) -> ThreadingHTTPServer:
     lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
@@ -94,7 +95,7 @@ def make_server(
                 content = " ".join(str(p.get("text", "")) for p in content if isinstance(p, dict))
             line = " ".join(str(content).split())
             try:
-                reply = exchange(target, line, seconds)
+                reply = exchange(target, line, quiet)
             except OSError:
                 reply = ""  # the bot's socket is gone for now; the tool may retry
             with lock, transcript.open("a", encoding="utf-8") as handle:

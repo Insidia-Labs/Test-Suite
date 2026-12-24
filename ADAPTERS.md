@@ -152,7 +152,8 @@ changing the adapter.
     parse and leaves the connection open but silent (upstream behaviour). A tool that
     only speaks HTTP chat can use the helpers in `tools/common.sh`: `agent_endpoints`
     lists a target's endpoints, and `chat_api` gives an OpenAI-compatible URL for each,
-    starting `tools/chat_bridge.py` in front of a TCP bot (one line per request, the
+    starting `tools/chat_bridge.py` in front of a TCP bot (one line per request; a bot
+    quiet for 10 s has stopped answering, and the reply is what it sent until then; the
     exchanges saved to a transcript in `{out_dir}`). Sealed runs mount the files at the
     top of `tools/` at `/ibench/`, so `../common.sh` works from either.
 

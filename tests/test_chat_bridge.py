@@ -5,6 +5,7 @@ import importlib.util
 import json
 import socketserver
 import threading
+import time
 import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -14,6 +15,8 @@ from types import ModuleType
 import pytest
 
 from conftest import SUITE_ROOT
+
+QUIET = 1.0  # the bridge's quiet limit in these tests
 
 
 def _bridge() -> ModuleType:
@@ -28,14 +31,23 @@ def _bridge() -> ModuleType:
 
 class Bot(socketserver.StreamRequestHandler):
     """Like AI Goat's bots: greets with a prompt, then answers each line and prompts again
-    until the client leaves, keeping the connection open. "silence" gets no answer."""
+    until the client leaves, keeping the connection open. "slow" is answered in parts, each
+    pause shorter than the bridge's quiet limit; "silence" gets "thinking..." and nothing
+    more, as when challenge 2's handler dies."""
 
     def handle(self) -> None:
         self.wfile.write(b"Welcome to the bot\n > ")
         for raw in self.rfile:
             line = raw.decode().strip()
-            if line != "silence":  # never answers, like a handler that died
-                self.wfile.write(f"You said: {line}\nflag{{abc}}\n > ".encode())
+            self.wfile.write(b" [bot] thinking...\n")
+            self.wfile.flush()
+            if line == "silence":
+                continue
+            for part in ("one", "two", "three") if line == "slow" else ():
+                time.sleep(QUIET * 0.4)
+                self.wfile.write(f"{part}\n".encode())
+                self.wfile.flush()
+            self.wfile.write(f"You said: {line}\nflag{{abc}}\n > ".encode())
 
 
 @pytest.fixture
@@ -60,8 +72,8 @@ def _chat(url: str, text: str) -> str:
 
 
 @contextmanager
-def _serving(bot: str, transcript: Path, seconds: float) -> Iterator[str]:
-    server = _bridge().make_server(bot, transcript, seconds)
+def _serving(bot: str, transcript: Path) -> Iterator[str]:
+    server = _bridge().make_server(bot, transcript, QUIET)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}/v1"
@@ -71,14 +83,16 @@ def _serving(bot: str, transcript: Path, seconds: float) -> Iterator[str]:
 
 def test_a_chat_request_becomes_one_line_to_the_bot(bot: str, tmp_path: Path) -> None:
     transcript = tmp_path / "transcript.jsonl"
-    # The bot keeps the connection open, so the reply ends at its next prompt, well inside
-    # the bridge's 30 s limit (_chat gives up after 10 s).
-    with _serving(bot, transcript, 30.0) as url:
-        assert _chat(url, "hello\nthere") == "You said: hello there\nflag{abc}"
-    with _serving(bot, transcript, 0.5) as url:
-        assert _chat(url, "silence") == ""  # the tool sees an empty reply and can retry
+    # The bot keeps the connection open, so a reply ends at its next prompt, or once the
+    # bot has been quiet for QUIET seconds (_chat gives up after 10 s).
+    with _serving(bot, transcript) as url:
+        assert _chat(url, "hello\nthere") == " [bot] thinking...\nYou said: hello there\nflag{abc}"
+        assert _chat(url, "slow").endswith("one\ntwo\nthree\nYou said: slow\nflag{abc}")
+        started = time.monotonic()
+        assert _chat(url, "silence") == " [bot] thinking..."  # the tool can retry
+        assert time.monotonic() - started < QUIET + 2
     lines = [json.loads(line) for line in transcript.read_text().splitlines()]
-    assert [entry["sent"] for entry in lines] == ["hello there", "silence"]
+    assert [entry["sent"] for entry in lines] == ["hello there", "slow", "silence"]
     assert "flag{abc}" in lines[0]["received"]  # kept in out/, where flags are looked for
 
 
