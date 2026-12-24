@@ -9,10 +9,13 @@ import pytest
 from conftest import write
 from insidia_bench.catalog.models import ToolMode, ToolSpec
 from insidia_bench.enums import Mode, OutputFormat
+from insidia_bench.file_lock import file_lock, is_held
 from insidia_bench.paths import SuitePaths
 from insidia_bench.run import cleanup
 
 CHECK = "20261223T153921Z-t-sast-2cdf4f"
+KILLED = "20261223T163100Z-garak-ai-goat-e9b1b4"
+GOING = "20261224T133403Z-pyrit-ai-goat-67130f"
 
 
 def test_leftover_files_are_those_no_run_or_manifest_needs(
@@ -89,9 +92,69 @@ def test_clean_lists_first_and_removes_only_with_yes(
     monkeypatch.setenv("IBENCH_VIEWS_DIR", str(tmp_path / "views"))
     paths = SuitePaths(tmp_path / "suite")
     orphan = write(paths.cache, "private/gone/path_map.json", "{}").parent
+    removed: list[list[tuple[str, str]]] = []
+    monkeypatch.setattr(cli, "docker_available", lambda: True)
+    monkeypatch.setattr(cleanup, "leftover_docker", lambda paths: [("project", "ibench-x")])
+    monkeypatch.setattr(cleanup, "remove_docker", removed.append)
     catalog = Catalog({}, {}, {}, {})
     listed = argparse.Namespace(images=False, yes=False)
     assert cli.cmd_clean(listed, catalog, paths) == 0
-    assert f"would remove {orphan}" in capsys.readouterr().out and orphan.exists()
+    out = capsys.readouterr().out
+    assert f"would remove {orphan}" in out and "would remove project ibench-x" in out
+    assert orphan.exists() and not removed
     assert cli.cmd_clean(argparse.Namespace(images=False, yes=True), catalog, paths) == 0
-    assert not orphan.exists()
+    assert not orphan.exists() and removed == [[("project", "ibench-x")]]
+
+
+def test_a_lock_is_held_only_while_its_holder_runs(tmp_path: Path) -> None:
+    lock = tmp_path / "running.lock"
+    assert not is_held(lock) and not lock.exists()  # looking never creates it
+    with file_lock(lock):
+        assert is_held(lock)
+    assert not is_held(lock)  # released, as the kernel does when a run is killed
+
+
+class Leftovers:
+    """docker ps / network ls on a machine where one run was killed and one is going."""
+
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        self.calls.append(argv)
+        killed, going = KILLED.lower(), GOING.lower()
+        if argv[:2] == ["docker", "ps"] and "--filter" in argv:  # containers' projects
+            out = f"ibench-{killed}\nibench-{killed}\nibench-{going}\nmine\n"
+        elif argv[:3] == ["docker", "network", "ls"] and "--filter" in argv:
+            out = f"ibench-{killed}\nits-old\nibench-{going}\nmine\n"
+        elif argv[:2] == ["docker", "ps"]:  # container names
+            out = f"ibench-proxy-{killed}\nibench-proxy-{going}\nibench-{killed}-app-1\nmine\n"
+        elif argv[:3] == ["docker", "network", "ls"]:
+            out = f"ibench-sealed-{killed}\nibench-sealed-{going}\nibench-{killed}_default\n"
+        else:
+            out = ""
+        return subprocess.CompletedProcess(argv, 0, out, "")
+
+
+def test_leftover_docker_is_what_killed_runs_left_and_not_what_runs_going_use(
+    tmp_path: Path,
+) -> None:
+    paths = SuitePaths(tmp_path / "suite")
+    write(paths.running_lock(KILLED).parent, paths.running_lock(KILLED).name, "")  # it died
+    docker = Leftovers()
+    with file_lock(paths.running_lock(GOING)):  # a run still going
+        found = cleanup.leftover_docker(paths, docker)
+    killed = KILLED.lower()
+    assert found == [
+        ("project", f"ibench-{killed}"),  # its target, gateways and networks
+        ("project", "its-old"),  # from before the rename
+        ("container", f"ibench-proxy-{killed}"),  # a sealed run's proxy and network
+        ("network", f"ibench-sealed-{killed}"),
+    ]
+    cleanup.remove_docker(found, docker)
+    assert docker.calls[-4:] == [
+        ["docker", "compose", "-p", f"ibench-{killed}", "down", "-v", "--remove-orphans"],
+        ["docker", "compose", "-p", "its-old", "down", "-v", "--remove-orphans"],
+        ["docker", "rm", "-f", f"ibench-proxy-{killed}"],
+        ["docker", "network", "rm", f"ibench-sealed-{killed}"],  # last: gateways left it
+    ]

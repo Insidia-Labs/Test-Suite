@@ -22,6 +22,7 @@ from insidia_bench.catalog.models import (
     speaks,
 )
 from insidia_bench.enums import InstallKind, Integration, MatchKind, Mode, RunStatus
+from insidia_bench.file_lock import file_lock
 from insidia_bench.keys import flags
 from insidia_bench.keys import plugin as key_plugin
 from insidia_bench.keys.base import AnswerKey, KeyContext, KeyPlugin, Task
@@ -33,7 +34,7 @@ from insidia_bench.provenance import lock_digest, suite_commit
 from insidia_bench.records import RunRecord, Score, save_path_map
 from insidia_bench.run import container, egress, live
 from insidia_bench.run.adapter_check import tool_env
-from insidia_bench.run.docker_ops import DockerError
+from insidia_bench.run.docker_ops import DockerError, run_project
 from insidia_bench.run.isolation import EDGE_NETWORK, IsolationError, gateway_name
 from insidia_bench.run.view import build_view, view_salt
 from insidia_bench.scoring.score import score_run
@@ -279,7 +280,7 @@ def _start_live(
         return None
     project_dir = prep.source_dir / prep.task.subdir if prep.task.subdir else prep.source_dir
     build_args = {k: v.replace("{flag}", flag) for k, v in runtime.build_args.items()}
-    name = "ibench-" + re.sub(r"[^a-z0-9]+", "-", run_dir.name.lower())[-40:].strip("-")
+    name = run_project(run_dir.name)
     variant = prep.evaluation.variant(request.variant)
     private = paths.private(run_dir.name)
     target = live.start(
@@ -512,7 +513,8 @@ def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> Scor
             (run_dir / sub).mkdir(parents=True, exist_ok=True)
         _write_task_prompt(prep, run_dir / "input")
         view_dir = _make_view(request, prep, run_dir, paths)
-        status, result, observations = _run_tool(request, prep, run_dir, paths, view_dir, flag)
+        with file_lock(paths.running_lock(run_dir.name)):  # while its target is up
+            status, result, observations = _run_tool(request, prep, run_dir, paths, view_dir, flag)
         roots = tuple(r for r in (view_dir, f"{CONTAINER_ROOT}/src") if r)
         _record(
             request,

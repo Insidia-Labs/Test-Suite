@@ -19,6 +19,8 @@ from insidia_bench.run.docker_ops import DockerError
 from insidia_bench.setup.images import PROBE_IMAGE, PROXY_IMAGE
 
 PROXY_ALIAS = "ibench-proxy"
+NETWORK_PREFIX = "ibench-sealed-"  # then the run's name, lowercased
+PROXY_PREFIX = "ibench-proxy-"
 PROXY_PORT = 3128
 READY_SECONDS = 60
 ACCESS_LOG = "/var/log/squid/access.log"  # read back before the proxy goes
@@ -78,7 +80,7 @@ def open_sealed(
 ) -> SealedNetwork:
     """The run's internal network, its gateways on it, and the proxy if any host is listed."""
     name = run_name.lower()
-    network = f"ibench-sealed-{name}"
+    network = NETWORK_PREFIX + name
     _docker(["docker", "network", "create", "--internal", network], runner)
     for alias, container in gateways.items():
         _docker(["docker", "network", "connect", "--alias", alias, network, container], runner)
@@ -86,7 +88,7 @@ def open_sealed(
         return SealedNetwork(network, "", gateways)
     conf = conf_dir / "squid.conf"
     conf.write_text(squid_conf(hosts), encoding="utf-8")
-    proxy = f"ibench-proxy-{name}"
+    proxy = PROXY_PREFIX + name
     mount = f"{conf}:/etc/squid/squid.conf:ro"
     _docker(["docker", "run", "-d", "--name", proxy, "-v", mount, PROXY_IMAGE], runner)
     _docker(["docker", "network", "connect", "--alias", PROXY_ALIAS, network, proxy], runner)

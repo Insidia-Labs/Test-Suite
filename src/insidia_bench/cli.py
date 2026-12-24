@@ -312,18 +312,26 @@ def cmd_check_adapter(args: argparse.Namespace, catalog: Catalog, paths: SuitePa
 
 
 def cmd_clean(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    """List what nothing reads any more (with --images, the suite's Docker images too);
-    remove it with --yes. Run it while no runs are going."""
+    """List what nothing reads any more and what killed runs left in Docker (with --images,
+    the suite's Docker images too); remove it with --yes. Run it while no runs are going."""
     files = cleanup.leftover_files(paths, catalog.tools.values())
+    reachable = docker_available()
+    found_docker = cleanup.leftover_docker(paths) if reachable else []
+    if not reachable:
+        print("note: Docker isn't reachable, so no containers were checked", file=sys.stderr)
     found_images = cleanup.leftover_images(images.current_image(paths.cache)) if args.images else []
+    verb = "removing" if args.yes else "would remove"
     for path in files:
-        print(f"{'removing' if args.yes else 'would remove'} {path}")
+        print(f"{verb} {path}")
+    for kind, name in found_docker:
+        print(f"{verb} {kind} {name}")
     for ref in found_images:
-        print(f"{'removing' if args.yes else 'would remove'} image {ref}")
+        print(f"{verb} image {ref}")
     if args.yes:
         cleanup.remove_files(files)
+        cleanup.remove_docker(found_docker)  # first: Docker keeps images a container uses
         cleanup.remove_images(found_images)
-    elif files or found_images:
+    elif files or found_docker or found_images:
         print("nothing removed: add --yes to remove these")
     return 0
 
@@ -523,7 +531,9 @@ def _run_commands(sub: Subcommands) -> None:
     prof.add_argument("--dry-run", action="store_true")
     prof.add_argument("--jobs", type=int, default=1, help="runs at the same time")
     prof.add_argument("--resume", action="store_true", help="skip runs the ledger has scored")
-    cl = sub.add_parser("clean", help="remove files and images nothing reads any more")
+    cl = sub.add_parser(
+        "clean", help="remove files nothing reads, and what killed runs left in Docker"
+    )
     cl.add_argument("--images", action="store_true", help="also the suite's Docker images")
     cl.add_argument("--yes", action="store_true", help="remove them (otherwise only list)")
     ca = sub.add_parser("check-adapter", help="run one adapter once and check its output parses")

@@ -1,5 +1,6 @@
 """Thin wrappers around the docker CLI. The runner is injectable so tests need no daemon."""
 
+import re
 import socket
 import subprocess
 import threading
@@ -20,6 +21,11 @@ PROBE_URLS = ("https://1.1.1.1", "https://example.com")
 
 class DockerError(RuntimeError):
     """A docker command failed."""
+
+
+def run_project(run_name: str) -> str:
+    """The compose project a run's target runs as (compose allows lowercase only)."""
+    return "ibench-" + re.sub(r"[^a-z0-9]+", "-", run_name.lower())[-40:].strip("-")
 
 
 @dataclass(frozen=True)

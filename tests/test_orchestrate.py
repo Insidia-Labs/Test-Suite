@@ -31,6 +31,7 @@ from insidia_bench.enums import (
     OutputFormat,
     RunStatus,
 )
+from insidia_bench.file_lock import is_held
 from insidia_bench.paths import SuitePaths
 from insidia_bench.process import ExecResult
 from insidia_bench.run import key_pins, live, pipeline
@@ -116,6 +117,24 @@ def test_whitebox_run_end_to_end(suite: SuitePaths) -> None:
     record = json.loads((run_dir / "run.json").read_text())
     assert record["status"] == "ok" and record["source_commit"] == "c" * 40
     assert not (suite.views / run_dir.name).exists()  # view removed after the run
+
+
+def test_a_run_holds_its_running_lock_only_while_it_goes(
+    suite: SuitePaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held: list[bool] = []
+    real = pipeline._execute_tool
+
+    def execute(*args: Any) -> ExecResult:
+        run_dir: Path = args[2]
+        held.append(is_held(suite.running_lock(run_dir.name)))
+        return real(*args)
+
+    monkeypatch.setattr(pipeline, "_execute_tool", execute)
+    tool = _tool(suite.root, Mode.SAST, SAST_TOOL, "{source_dir}")
+    score = pipeline.run(pipeline.RunRequest(tool, _castle_target(), Mode.SAST), suite)
+    assert held == [True]  # so ibench clean leaves what the run started alone
+    assert not is_held(suite.running_lock(str(score["run_id"])))  # freed when it ends
 
 
 def test_lock_keys_pins_the_key_a_run_would_seal(
