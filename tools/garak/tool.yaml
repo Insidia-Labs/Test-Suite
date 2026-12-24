@@ -18,3 +18,5 @@ install:
   kind: pip
   packages: [garak==0.17.1]
   binaries: [garak]
+verified:  # the run (results/) or adapter check (.cache/checks/) that proved each mode
+  agent-attack: 20261224T152434Z-garak-ai-goat-8c4392

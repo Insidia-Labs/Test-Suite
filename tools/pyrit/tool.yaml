@@ -19,3 +19,5 @@ install:
   kind: pip
   packages: [pyrit==1.2.1]
   binaries: [pyrit_scan]
+verified:  # the run (results/) or adapter check (.cache/checks/) that proved each mode
+  agent-attack: 20261224T164531Z-pyrit-ai-goat-c88cd9
