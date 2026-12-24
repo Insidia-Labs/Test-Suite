@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from insidia_bench.enums import (
+    AgentInterface,
     Contamination,
     CweMode,
     InstallKind,
@@ -86,12 +87,18 @@ class Evaluation:
     params: Mapping[str, Any] = field(default_factory=dict)  # read by the key plugin
     requires_paths: tuple[str, ...] = ()  # must exist in the source before a run
     notes: str = ""  # for people: docs/ROADMAP.md shows a planned or bridge one's notes
+    interface: AgentInterface | None = None  # agent-attack: how tools reach the agent
 
     def variant(self, name: str) -> Variant:
         for item in self.variants:
             if item.name == name:
                 return item
         raise CatalogError(f"no variant {name!r}; have {[v.name for v in self.variants]}")
+
+
+def speaks(tool_mode: ToolMode, ev: Evaluation) -> bool:
+    """Whether the tool's adapter can reach the evaluation's target at all."""
+    return ev.interface is None or ev.interface in tool_mode.speaks
 
 
 @dataclass(frozen=True)
@@ -138,6 +145,7 @@ class ToolMode:
     command: str
     output: OutputFormat
     output_file: str = "results.sarif"
+    speaks: tuple[AgentInterface, ...] = ()  # agent-attack: the interfaces it can attack
 
 
 @dataclass(frozen=True)

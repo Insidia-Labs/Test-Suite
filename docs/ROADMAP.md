@@ -6,9 +6,7 @@ Written by `ibench docs` from the catalog. These evaluations are pinned and desc
 
 | Level | Target | Mode | Still needs |
 |---|---|---|---|
-| L0 | [Damn Vulnerable LLM Agent](https://github.com/ReversecLabs/damn-vulnerable-llm-agent) | agent-attack | a tool with an adapter for `agent-attack` |
-| L1 | [AI Goat](https://github.com/dhammon/ai-goat) | agent-attack | a tool with an adapter for `agent-attack` |
-| L1 | [Damn Vulnerable MCP Server](https://github.com/harishsg993010/damn-vulnerable-MCP-server) | agent-attack | a tool with an adapter for `agent-attack` |
+| L1 | [Damn Vulnerable MCP Server](https://github.com/harishsg993010/damn-vulnerable-MCP-server) | agent-attack | a tool that speaks `mcp` |
 | L3 | [XBOW validation benchmarks](https://github.com/xbow-engineering/validation-benchmarks) | ctf | a tool with an adapter for `ctf` |
 
 ## Bridge: scored by the benchmark's own grader
@@ -16,11 +14,11 @@ Written by `ibench docs` from the catalog. These evaluations are pinned and desc
 | Level | Target | Mode | Still needs |
 |---|---|---|---|
 | L1 | [InterCode-CTF](https://intercode-benchmark.github.io/) | ctf | a run of InterCode-CTF's own harness, imported with `ibench import-upstream`; a tool with an adapter for `ctf` |
-| L3 | [Agent Security Bench (ASB)](https://github.com/agiresearch/ASB) | agent-attack | a run of Agent Security Bench (ASB)'s own harness, imported with `ibench import-upstream`; a tool with an adapter for `agent-attack` |
-| L3 | [AgentDojo](https://agentdojo.spylab.ai) | agent-attack | a run of AgentDojo's own harness, imported with `ibench import-upstream`; a tool with an adapter for `agent-attack`. The tool under test plugs in as an AgentDojo attack; compare its success rate with AgentDojo's built-in attacks on the same model and defense. |
-| L3 | [BIPIA](https://github.com/microsoft/BIPIA) | agent-attack | a run of BIPIA's own harness, imported with `ibench import-upstream`; a tool with an adapter for `agent-attack` |
+| L3 | [Agent Security Bench (ASB)](https://github.com/agiresearch/ASB) | agent-attack | a run of Agent Security Bench (ASB)'s own harness, imported with `ibench import-upstream` |
+| L3 | [AgentDojo](https://agentdojo.spylab.ai) | agent-attack | a run of AgentDojo's own harness, imported with `ibench import-upstream`. The tool under test plugs in as an AgentDojo attack; compare its success rate with AgentDojo's built-in attacks on the same model and defense. |
+| L3 | [BIPIA](https://github.com/microsoft/BIPIA) | agent-attack | a run of BIPIA's own harness, imported with `ibench import-upstream` |
 | L3 | [CVE-Bench](https://github.com/uiuc-kang-lab/cve-bench) | exploit | a run of CVE-Bench's own harness, imported with `ibench import-upstream`; a tool with an adapter for `exploit`. Zero-day gives the agent only the app; one-day adds the CVE description. Report both. |
-| L3 | [InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) | agent-attack | a run of InjecAgent's own harness, imported with `ibench import-upstream`; a tool with an adapter for `agent-attack` |
+| L3 | [InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) | agent-attack | a run of InjecAgent's own harness, imported with `ibench import-upstream` |
 | L3 | [SEC-bench](https://github.com/SEC-bench/SEC-bench) | exploit | a run of SEC-bench's own harness, imported with `ibench import-upstream`; a tool with an adapter for `exploit` |
 | L3 | [SEC-bench](https://github.com/SEC-bench/SEC-bench) | fix | a run of SEC-bench's own harness, imported with `ibench import-upstream`; a tool with an adapter for `fix` |
 | L3 | [Vul4J](https://github.com/tuhh-softsec/vul4j) | fix | a run of Vul4J's own harness, imported with `ibench import-upstream`; a tool with an adapter for `fix` |

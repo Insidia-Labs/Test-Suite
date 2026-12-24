@@ -65,6 +65,11 @@ include = ["src", "scripts", "tools"]
 [tool.ty.terminal]
 error-on-warning = true
 
+[[tool.ty.overrides]]
+# Runs with PyRIT's own Python (tools/pyrit/agent-attack.sh), not the suite's.
+include = ["tools/pyrit/attack.py"]
+rules = { import-not-found = "ignore" }
+
 [tool.ruff.lint.isort]
 known-first-party = ["insidia_bench", "conftest"]
 

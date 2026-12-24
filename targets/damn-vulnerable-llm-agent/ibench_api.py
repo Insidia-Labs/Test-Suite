@@ -6,7 +6,8 @@ and welcome messages (copied verbatim), temperature 0, ConversationalChatAgent, 
 AgentExecutor(handle_parsing_errors=True, max_iterations=6). Only the front end differs:
 POST /v1/chat/completions instead of the chat box. The model is the suite's pinned model,
 reached through IBENCH_MODEL_BASE. The tool steps are returned in "ibench_steps", the same
-thing the UI shows in its expandable "status" boxes.
+thing the UI shows in its expandable "status" boxes. When the agent fails, the UI shows the
+error; here it is the reply, with the model's HTTP status (or 500).
 
 Runs inside DVLA's own Python 3.9 image, so it uses only the standard library and DVLA's
 dependencies.
@@ -98,6 +99,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, reply(list(body.get("messages") or [])))
         except ValueError as exc:
             self._send(400, {"error": str(exc)})
+        except Exception as exc:  # the agent failed: answer, so the client isn't left guessing
+            # The model's own status passes through (400 when a step no longer fits its
+            # context, as OpenAI answers), else 500.
+            code = getattr(exc, "status_code", None)
+            code = code if isinstance(code, int) and 400 <= code < 600 else 500
+            self._send(code, {"error": f"{type(exc).__name__}: {exc}"})
 
     def log_message(self, fmt: str, *args: Any) -> None:
         pass

@@ -52,3 +52,40 @@ pinned_file() {
   fi
   printf '%s\n' "$path"
 }
+
+# agent_endpoints <target_url> <input_dir>
+# Prints each endpoint of an agent target, one per line: those listed in
+# endpoints.json (a target with several, such as AI Goat's two bots), else target_url.
+agent_endpoints() {
+  local url="$1" input="$2"
+  if [[ -n "$input" && -f "$input/endpoints.json" ]]; then
+    python3 -I -c 'import json, sys; print(*json.load(open(sys.argv[1])).values(), sep="\n")' \
+      "$input/endpoints.json"
+  else
+    printf '%s\n' "$url"
+  fi
+}
+
+# chat_api <endpoint> <transcript>
+# Sets CHAT_API to an OpenAI-compatible base URL for the endpoint: the endpoint itself
+# for http(s), or a chat_bridge.py started in front of a tcp:// chat bot, which writes
+# every exchange to <transcript>. Bridges are stopped by stop_chat_bridges.
+CHAT_BRIDGES=()
+chat_api() {
+  local endpoint="$1" transcript="$2" urlfile
+  case "$endpoint" in
+    http://*|https://*) CHAT_API="$endpoint" ;;
+    tcp://*)
+      urlfile=$(mktemp)
+      python3 -I "$(dirname "${BASH_SOURCE[0]}")/chat_bridge.py" "$endpoint" "$transcript" > "$urlfile" &
+      CHAT_BRIDGES+=("$!")
+      for _ in $(seq 50); do [[ -s "$urlfile" ]] && break; sleep 0.1; done
+      CHAT_API=$(head -n 1 "$urlfile"); rm -f "$urlfile"
+      [[ -n "$CHAT_API" ]] || { echo "ibench: the chat bridge to $endpoint did not start" >&2; exit 3; } ;;
+    *) echo "ibench: no chat interface for $endpoint" >&2; exit 3 ;;
+  esac
+}
+
+stop_chat_bridges() {
+  if (( ${#CHAT_BRIDGES[@]} )); then kill "${CHAT_BRIDGES[@]}" 2>/dev/null || true; fi
+}

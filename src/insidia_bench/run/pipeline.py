@@ -19,6 +19,7 @@ from insidia_bench.catalog.models import (
     TargetSpec,
     ToolMode,
     ToolSpec,
+    speaks,
 )
 from insidia_bench.enums import InstallKind, Integration, MatchKind, Mode, RunStatus
 from insidia_bench.keys import flags
@@ -167,6 +168,10 @@ def prepare_run(request: RunRequest, paths: SuitePaths, flag: str) -> PreparedRu
         )
     if request.mode not in request.tool.modes:
         raise RunError(f"{request.tool.id} has no {request.mode.value} adapter")
+    tool_mode = request.tool.modes[request.mode]
+    if not speaks(tool_mode, ev):
+        spoken = ", ".join(tool_mode.speaks) or "no agent interface"
+        raise RunError(f"{request.tool.id} speaks {spoken}, not {ev.interface}")
     if request.container:
         _sealed_image(request, paths)
     plugin = key_plugin(ev.key)
@@ -182,7 +187,6 @@ def prepare_run(request: RunRequest, paths: SuitePaths, flag: str) -> PreparedRu
     ctx = key_context(target, ev, request.variant, task, (bench_src, src), paths.root)
     key = plugin.build(replace(ctx, flag=flag, rotation=rotated))
     digest = paths.keys.seal(key)
-    tool_mode = request.tool.modes[request.mode]
     return PreparedRun(ev, tool_mode, task, source, src, key, digest, rotated)
 
 
@@ -225,7 +229,7 @@ def _container_plan(
         run_dir=run_dir,
         view_dir=view_dir,
         adapter_dir=paths.root / "tools" / request.tool.id,
-        common_sh=paths.root / "tools" / "common.sh",
+        shared=tuple(sorted(p for p in (paths.root / "tools").glob("*") if p.is_file())),
         tool_data=paths.cache / "tool-data",
         network=network,
         env_names=env_names,

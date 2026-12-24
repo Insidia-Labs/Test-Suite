@@ -96,6 +96,14 @@ class ToolStatus(StrEnum):
     NOT_YET_AVAILABLE = "not-yet-available"  # no adapter yet
 
 
+class AgentInterface(StrEnum):
+    """How an agent target is spoken to, and which of these an agent-attack tool speaks."""
+
+    OPENAI_CHAT = "openai-chat"  # POST {target_url}/chat/completions
+    TCP_CHAT = "tcp-chat"  # a line-based chat bot on a plain socket
+    MCP = "mcp"  # Model Context Protocol servers (streamable HTTP)
+
+
 class TargetProtocol(StrEnum):
     HTTP = "http"
     TCP = "tcp"  # a plain socket service, reached at tcp://host:port

@@ -27,6 +27,7 @@ from insidia_bench.catalog.models import (
     ViewSpec,
 )
 from insidia_bench.enums import (
+    AgentInterface,
     Contamination,
     CweMode,
     InstallKind,
@@ -201,6 +202,7 @@ EVALUATION_KEYS = (
     "params",
     "requires_paths",
     "notes",
+    "interface",
 )
 
 
@@ -222,6 +224,9 @@ def parse_evaluation(data: Mapping[str, Any], ctx: str) -> Evaluation:
         params=dict(data.get("params") or {}),
         requires_paths=_strings(data, "requires_paths"),
         notes=" ".join(str(data.get("notes", "")).split()),
+        interface=_enum(AgentInterface, data["interface"], ctx, "interface")
+        if "interface" in data
+        else None,
     )
 
 
@@ -289,10 +294,13 @@ def parse_target(data: Mapping[str, Any], ctx: str) -> TargetSpec:
 
 
 def parse_tool_mode(data: Mapping[str, Any], ctx: str) -> ToolMode:
-    _known(data, ("command", "output", "output_file"), ctx)
+    _known(data, ("command", "output", "output_file", "speaks"), ctx)
     output = _enum(OutputFormat, _field(data, "output", ctx), ctx, "output")
     return ToolMode(
-        str(_field(data, "command", ctx)), output, str(data.get("output_file", "results.sarif"))
+        str(_field(data, "command", ctx)),
+        output,
+        str(data.get("output_file", "results.sarif")),
+        tuple(_enum(AgentInterface, v, ctx, "speaks") for v in data.get("speaks") or ()),
     )
 
 

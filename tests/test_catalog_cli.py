@@ -201,6 +201,14 @@ def test_unknown_keys_are_refused(parse: Any, data: dict[str, Any], typo: str) -
 RUN_ID = "20261120T004127Z-t-owasp-benchmark-python-64217a"
 
 
+def test_agent_tools_say_which_interfaces_they_speak() -> None:
+    mode = {"command": "x", "output": "flags", "speaks": ["openai-chat", "tcp-chat"]}
+    tool = parse_tool({**TOOL, "modes": {"agent-attack": mode}}, "x")
+    assert tool.modes[Mode.AGENT_ATTACK].speaks == ("openai-chat", "tcp-chat")
+    with pytest.raises(CatalogError, match="speaks"):
+        parse_tool({**TOOL, "modes": {"agent-attack": {**mode, "speaks": ["smoke"]}}}, "x")
+
+
 @pytest.mark.parametrize(
     ("verified", "message"),
     [

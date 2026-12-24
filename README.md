@@ -14,10 +14,10 @@ contract for plugging in a tool.
 ## Status
 
 <!-- status: written by `ibench docs` from the catalog -->
-- **11 evaluations can be scored today**, on 10 targets: CASTLE Benchmark (sast), CWE-Bench-Java (sast), Damn Vulnerable Web Application (dast), OpenSSF CVE Benchmark (sast), OWASP Benchmark (Java) (sast), OWASP Benchmark for Python (sast), OWASP Juice Shop (dast, sast), OWASP PyGoat (sca), Samsung CredData (secrets) and VAmPI (Vulnerable API) (dast). Each is `native` (this harness fetches the target, seals the answer key, runs the tool and scores it) and has at least one tool with an adapter for its mode.
-- **4 more are native, but no tool has an adapter for their mode yet**: AI Goat (agent-attack), Damn Vulnerable LLM Agent (agent-attack), Damn Vulnerable MCP Server (agent-attack) and XBOW validation benchmarks (ctf).
+- **13 evaluations can be scored today**, on 12 targets: AI Goat (agent-attack), CASTLE Benchmark (sast), CWE-Bench-Java (sast), Damn Vulnerable LLM Agent (agent-attack), Damn Vulnerable Web Application (dast), OpenSSF CVE Benchmark (sast), OWASP Benchmark (Java) (sast), OWASP Benchmark for Python (sast), OWASP Juice Shop (dast, sast), OWASP PyGoat (sca), Samsung CredData (secrets) and VAmPI (Vulnerable API) (dast). Each is `native` (this harness fetches the target, seals the answer key, runs the tool and scores it) and has at least one tool with an adapter that can reach it.
+- **2 more are native, but no tool has an adapter for their mode, or that speaks their interface, yet**: Damn Vulnerable MCP Server (agent-attack) and XBOW validation benchmarks (ctf).
 - **46 targets** are pinned in all, in five levels (L0 smoke to L4 expert), each to a commit or an archive SHA-256 ([docs/TARGETS.md](docs/TARGETS.md)). Their 15 `bridge` evaluations (the benchmark's own grader, results imported) and 26 `planned` ones (described, no scorer yet) aren't scored here yet; [docs/ROADMAP.md](docs/ROADMAP.md) lists what each still needs.
-- **14 tools**: Bandit, Gitleaks, Insidia Argus, Insidia Lynx, Nuclei, OSV-Scanner, OWASP ZAP, Semgrep CE, Trivy and TruffleHog have adapters; Insidia Taylon, NVIDIA garak, promptfoo and PyRIT are described but have no adapter yet.
+- **14 tools**: Bandit, Gitleaks, Insidia Argus, Insidia Lynx, Nuclei, NVIDIA garak, OSV-Scanner, OWASP ZAP, PyRIT, Semgrep CE, Trivy and TruffleHog have adapters; Insidia Taylon and promptfoo are described but have no adapter yet.
 <!-- end of status -->
 
 What has been run so far, and against what, is in [docs/RESULTS.md](docs/RESULTS.md).

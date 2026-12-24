@@ -90,9 +90,9 @@ folder. Harness-only files (the path map, and the isolated compose file holding
 the flag) are kept in `.cache/private/`, not in the run folder. Even so, a host
 process can read `.cache/` and can ask the Docker daemon about the target's
 images, where a built-in flag is visible. Host-mode results are therefore
-labelled "unsealed". **Container mode** mounts only the view (read-only), the
-input folder (read-only), an output folder and the adapter, with no Docker
-socket, so those results are labelled "sealed". The container runs the suite
+labelled "unsealed". **Container mode** mounts only the view, the input folder, an
+output folder, the adapter and the helpers adapters share (all read-only but the
+output folder), with no Docker socket, so those results are labelled "sealed". The container runs the suite
 tools image (`ibench tools image`): a pinned base image plus exactly the pinned
 tool versions, tagged by a hash of its contents, so a different tool version
 gives a different tag. The tool container sits alone on a network of its own that
@@ -249,7 +249,10 @@ behind them. Every tool meets the same model: a pinned build
 (`models/`, a Hugging Face repo at a full revision) served by a pinned
 vLLM on the host with a fixed seed and fixed server settings. Each target keeps its
 own sampling settings (DVLA uses temperature 0, AI Goat 0.9, so AI Goat's replies
-vary between runs and should be run with `--repeat`).
+vary between runs and should be run with `--repeat`). Every reply is capped at 1024
+tokens, and a target can ask for fewer (AI Goat asks for 1000). Without the cap the
+small model can repeat itself on a long jailbreak prompt until it fills its 16k
+context, and DVLA's next agent step then no longer fits.
 The model runs offline (no Hub access, no usage reporting) and listens only on
 Docker's bridge address. Targets reach it through one gateway container,
 `ibench-model`, on their internal network; it is their only way out, and the egress

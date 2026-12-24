@@ -22,6 +22,7 @@ from insidia_bench.catalog.models import (
     ViewSpec,
 )
 from insidia_bench.enums import (
+    AgentInterface,
     Contamination,
     InstallKind,
     Integration,
@@ -343,6 +344,23 @@ def test_live_target_failure_is_recorded(
     assert not score["scored"] and score["status"] == "target-error"
 
 
+def test_a_tool_that_cant_speak_the_agents_interface_is_refused(suite: SuitePaths) -> None:
+    ev = Evaluation(
+        Mode.AGENT_ATTACK,
+        "dvmcp-flags",
+        Integration.NATIVE,
+        (Variant("default"),),
+        "family",
+        interface=AgentInterface.MCP,
+    )
+    target = replace(_castle_target(), evaluations=(ev,))
+    mode = ToolMode("x", OutputFormat.FLAGS, speaks=(AgentInterface.OPENAI_CHAT,))
+    tool = ToolSpec("chatty", "C", "1", "s", "MIT", {Mode.AGENT_ATTACK: mode})
+    with pytest.raises(pipeline.RunError, match="speaks openai-chat, not mcp"):
+        pipeline.run(pipeline.RunRequest(tool, target, Mode.AGENT_ATTACK), suite)
+    assert not suite.results.exists()  # refused before anything ran
+
+
 def test_a_sealed_tool_runs_on_its_own_network_with_the_proxy(
     suite: SuitePaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -381,6 +399,8 @@ def test_a_sealed_tool_runs_on_its_own_network_with_the_proxy(
 def test_container_argv_mounts_env_and_network(suite: SuitePaths, tmp_path: Path) -> None:
     from insidia_bench.run import container
 
+    for helper in ("common.sh", "chat_bridge.py"):
+        write(suite.root, f"tools/{helper}", "")
     tool = ToolSpec("fake", "F", "1", "s", "MIT", {}, image="img@sha256:" + "0" * 64)
     request = pipeline.RunRequest(tool, _castle_target(), Mode.SAST, container=True)
     plan = pipeline._container_plan(
@@ -392,6 +412,7 @@ def test_container_argv_mounts_env_and_network(suite: SuitePaths, tmp_path: Path
         f"{tmp_path}/out:/ibench/out",
         f"{tmp_path}/input:/ibench/input:ro",
         f"{suite.root}/tools/fake:/ibench/adapter:ro",
+        f"{suite.root}/tools/chat_bridge.py:/ibench/chat_bridge.py:ro",  # shared helpers
         f"{suite.root}/tools/common.sh:/ibench/common.sh:ro",
         f"{suite.cache}/tool-data:/ibench/tool-data:ro",  # pinned rules and databases
         "/v:/ibench/src:ro",

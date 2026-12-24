@@ -37,6 +37,15 @@ def test_status_counts_only_what_a_tool_can_be_scored_on_today() -> None:
     assert "VAmPI (Vulnerable API) (dast)" in waiting  # native, but no dast tool here
 
 
+def test_an_agent_target_counts_only_when_a_tool_speaks_its_interface() -> None:
+    text = docs.status(CATALOG)
+    waiting = text.split("no tool has an adapter for")[1].split("\n")[0]
+    assert "Damn Vulnerable MCP Server (agent-attack)" in waiting  # garak, PyRIT: no MCP
+    assert "AI Goat (agent-attack)" in text.split("can be scored today")[1].split("\n")[0]
+    row = next(r for r in docs.roadmap_page(CATALOG).splitlines() if "Damn Vulnerable MCP" in r)
+    assert "a tool that speaks `mcp`" in row
+
+
 def test_the_roadmap_says_what_each_unscored_evaluation_needs() -> None:
     page = docs.roadmap_page(CATALOG)
     juliet = next(line for line in page.splitlines() if "Juliet Test Suite for Java" in line)

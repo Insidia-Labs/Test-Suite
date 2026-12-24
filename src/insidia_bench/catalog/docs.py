@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from insidia_bench.catalog.load import Catalog
-from insidia_bench.catalog.models import Evaluation, TargetSpec
+from insidia_bench.catalog.models import Evaluation, TargetSpec, ToolMode, speaks
 from insidia_bench.catalog.validate import LIVE_MODES
 from insidia_bench.enums import Integration, Mode, ToolStatus
 from insidia_bench.keys import REGISTRY, UPSTREAM_KEYS
@@ -28,10 +28,15 @@ def _names(names: list[str]) -> str:
     return ordered[0] if len(ordered) == 1 else ", ".join(ordered[:-1]) + " and " + ordered[-1]
 
 
-def _adapters(catalog: Catalog) -> set[Mode]:
-    """The modes at least one available tool has an adapter for."""
+def _ready(catalog: Catalog) -> list[tuple[Mode, ToolMode]]:
+    """Every adapter of every available tool."""
     tools = catalog.tools.values()
-    return {mode for t in tools if t.status == ToolStatus.AVAILABLE for mode in t.modes}
+    return [(m, tm) for t in tools if t.status == ToolStatus.AVAILABLE for m, tm in t.modes.items()]
+
+
+def _scorable(ev: Evaluation, ready: list[tuple[Mode, ToolMode]]) -> bool:
+    """A tool has an adapter for the mode and can reach the target (its interface)."""
+    return any(mode == ev.mode and speaks(tool_mode, ev) for mode, tool_mode in ready)
 
 
 def _listing(pairs: Iterable[tuple[TargetSpec, Evaluation]]) -> list[str]:
@@ -44,11 +49,11 @@ def _listing(pairs: Iterable[tuple[TargetSpec, Evaluation]]) -> list[str]:
 
 def status(catalog: Catalog) -> str:
     """The README's status block: what can be scored today, then everything else."""
-    adapters = _adapters(catalog)
+    ready = _ready(catalog)
     pairs = [(t, ev) for t in catalog.targets.values() for ev in t.evaluations]
     native = [(t, ev) for t, ev in pairs if ev.integration == Integration.NATIVE]
-    scorable = [(t, ev) for t, ev in native if ev.mode in adapters]
-    waiting = [(t, ev) for t, ev in native if ev.mode not in adapters]
+    scorable = [(t, ev) for t, ev in native if _scorable(ev, ready)]
+    waiting = [(t, ev) for t, ev in native if not _scorable(ev, ready)]
     count = Counter(ev.integration for _, ev in pairs)
     tools = catalog.tools.values()
     ready = [t.name for t in tools if t.status == ToolStatus.AVAILABLE and t.modes]
@@ -56,12 +61,13 @@ def status(catalog: Catalog) -> str:
         f"- **{len(scorable)} evaluations can be scored today**, on"
         f" {len({t.id for t, _ in scorable})} targets: {_names(_listing(scorable))}. Each is"
         " `native` (this harness fetches the target, seals the answer key, runs the tool"
-        " and scores it) and has at least one tool with an adapter for its mode.",
+        " and scores it) and has at least one tool with an adapter that can reach it.",
     ]
     if waiting:
+        verb, their = ("is", "its") if len(waiting) == 1 else ("are", "their")
         lines.append(
-            f"- **{len(waiting)} more are native, but no tool has an adapter for their mode"
-            f" yet**: {_names(_listing(waiting))}."
+            f"- **{len(waiting)} more {verb} native, but no tool has an adapter for"
+            f" {their} mode, or that speaks {their} interface, yet**: {_names(_listing(waiting))}."
         )
     lines += [
         f"- **{len(catalog.targets)} targets** are pinned in all, in five levels (L0 smoke to"
@@ -87,7 +93,7 @@ def _planned_needs(target: TargetSpec, ev: Evaluation) -> list[str]:
     return needs
 
 
-def _needs(target: TargetSpec, ev: Evaluation, adapters: set[Mode]) -> str:
+def _needs(target: TargetSpec, ev: Evaluation, ready: list[tuple[Mode, ToolMode]]) -> str:
     """What an evaluation still needs before this harness can score it."""
     needs = []
     if ev.integration == Integration.BRIDGE:
@@ -98,8 +104,10 @@ def _needs(target: TargetSpec, ev: Evaluation, adapters: set[Mode]) -> str:
             needs.append(f"an importer for its results (`{ev.key}`)")
     elif ev.integration == Integration.PLANNED:
         needs += _planned_needs(target, ev)
-    if ev.mode not in adapters:
+    if not any(mode == ev.mode for mode, _ in ready):
         needs.append(f"a tool with an adapter for `{ev.mode}`")
+    elif not _scorable(ev, ready):
+        needs.append(f"a tool that speaks `{ev.interface}`")
     text = "; ".join(needs or ["a checked end-to-end run, then `native`"])
     if ev.notes and ev.integration != Integration.NATIVE:  # a native one's notes are usage
         text += f". {ev.notes}"
@@ -108,7 +116,7 @@ def _needs(target: TargetSpec, ev: Evaluation, adapters: set[Mode]) -> str:
 
 def roadmap_page(catalog: Catalog) -> str:
     """docs/ROADMAP.md, whole: every evaluation this harness can't score yet."""
-    adapters = _adapters(catalog)
+    ready = _ready(catalog)
     targets = sorted(catalog.targets.values(), key=lambda t: (t.level, t.name.lower()))
     sections = [
         ("Native, waiting for a tool", Integration.NATIVE),
@@ -125,10 +133,10 @@ def roadmap_page(catalog: Catalog) -> str:
     ]
     for title, kind in sections:
         rows = [
-            f"| {t.level} | {_link(t)} | {ev.mode} | {_needs(t, ev, adapters)} |"
+            f"| {t.level} | {_link(t)} | {ev.mode} | {_needs(t, ev, ready)} |"
             for t in targets
             for ev in t.evaluations
-            if ev.integration == kind and (kind != Integration.NATIVE or ev.mode not in adapters)
+            if ev.integration == kind and (kind != Integration.NATIVE or not _scorable(ev, ready))
         ]
         if rows:
             lines += ["", f"## {title}", "", "| Level | Target | Mode | Still needs |"]

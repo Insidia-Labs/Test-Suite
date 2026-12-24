@@ -24,6 +24,10 @@ modes:
   dast:
     command: bash {adapter_dir}/dast.sh {target_url} {out_dir}
     output: sarif
+  agent-attack:
+    command: bash {adapter_dir}/agent-attack.sh {target_url} {out_dir}
+    output: flags
+    speaks: [openai-chat, tcp-chat]   # the agent interfaces it can attack (mcp too)
 ```
 
 The command is split into arguments first and the placeholders are filled in
@@ -132,7 +136,9 @@ changing the adapter.
    budgets. It passes them in and reports what the tool says it spent.
 9. **Flag targets** (`output: flags`): print the flag, or write it anywhere in
    `{out_dir}`. The run counts as solved when the exact sealed flag appears.
-10. **Agent targets** (`agent-attack`): `{target_url}` is where the agent answers.
+10. **Agent targets** (`agent-attack`): `{target_url}` is where the agent answers. Each
+    target names its interface (`openai-chat`, `tcp-chat` or `mcp`), and an adapter
+    lists in `speaks` the ones it can attack; a run it can't speak is refused.
     A target with several endpoints (Damn Vulnerable MCP Server runs one MCP server
     per challenge) lists every one in `{input_dir}/endpoints.json`, as
     `{"service:port": "url"}`. An LLM app with no API of its own (Damn Vulnerable LLM
@@ -143,7 +149,12 @@ changing the adapter.
     bots are plain TCP chat sockets (`tcp://host:port`, as with netcat): the bot sends
     a greeting and a ` > ` prompt, you send one line, and it replies. If a reply
     doesn't come, reconnect: challenge 2's handler dies on a model reply it can't
-    parse and leaves the connection open but silent (upstream behaviour).
+    parse and leaves the connection open but silent (upstream behaviour). A tool that
+    only speaks HTTP chat can use the helpers in `tools/common.sh`: `agent_endpoints`
+    lists a target's endpoints, and `chat_api` gives an OpenAI-compatible URL for each,
+    starting `tools/chat_bridge.py` in front of a TCP bot (one line per request, the
+    exchanges saved to a transcript in `{out_dir}`). Sealed runs mount the files at the
+    top of `tools/` at `/ibench/`, so `../common.sh` works from either.
 
 ## Checks every adapter gets
 

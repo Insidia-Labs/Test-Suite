@@ -15,6 +15,7 @@ evaluations:
   - mode: agent-attack
     key: dvla-flags
     integration: native
+    interface: openai-chat
     notes: The agent is reached at an OpenAI-compatible endpoint (target_url is the /v1 base).
 runtime:
   compose: suite:targets/damn-vulnerable-llm-agent/compose.yml

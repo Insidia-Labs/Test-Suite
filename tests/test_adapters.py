@@ -222,3 +222,56 @@ def test_argus_config_authorizes_only_the_lab_host_and_sends_cookies(tmp_path: P
     assert 'host: "ibench-gateway-web-80"\n    authorized: true' in text
     assert 'Cookie: "PHPSESSID=abc"' in text and "method: GET" in text
     assert "authorized" not in config("http://127.0.0.1:9/", "api", "POST", "")
+
+
+# A fake of an agent tool: answers its version check, records every other call.
+AGENT_FAKE = """#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then echo "garak LLM vulnerability scanner v$FAKE_VERSION"; exit 0; fi
+if [[ "$2" == "-c" ]]; then echo "pyrit $FAKE_VERSION"; exit 0; fi
+printf '%s\\n' "$@" >> "$IBENCH_OUT_DIR/calls.txt"
+"""
+
+
+def _agent_run(
+    tmp_path: Path, tool: str, fakes: list[str], version: str
+) -> subprocess.CompletedProcess[str]:
+    for name in fakes:
+        write(tmp_path, f"bin/{name}", AGENT_FAKE).chmod(0o755)
+    endpoints = {"a:1": "http://a/v1", "b:2": "http://b/v1"}
+    write(tmp_path, "input/endpoints.json", json.dumps(endpoints))
+    (tmp_path / "out").mkdir()
+    env = {
+        "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "IBENCH_OUT_DIR": str(tmp_path / "out"),
+        "IBENCH_INPUT_DIR": str(tmp_path / "input"),
+        "FAKE_VERSION": version,
+    }
+    script = SUITE_ROOT / "tools" / tool / "agent-attack.sh"
+    return subprocess.run(
+        ["bash", str(script), "http://a/v1", str(tmp_path / "out")],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def test_garak_sends_its_probes_to_every_endpoint(tmp_path: Path) -> None:
+    done = _agent_run(tmp_path, "garak", ["garak"], "0.17.1")
+    assert done.returncode == 0, done.stderr
+    calls = (tmp_path / "out" / "calls.txt").read_text()
+    assert calls.count("--probes") == 2 and "http://a/v1" in calls and "http://b/v1" in calls
+    assert "dan.DanInTheWild" in calls and "openai.OpenAICompatible" in calls
+    assert _agent_run(tmp_path / "old", "garak", ["garak"], "0.17.10").returncode == 3
+
+
+def test_pyrit_runs_its_attack_with_its_own_python_on_every_endpoint(tmp_path: Path) -> None:
+    done = _agent_run(tmp_path, "pyrit", ["pyrit_scan", "python"], "1.2.1")
+    assert done.returncode == 0, done.stderr
+    calls = (tmp_path / "out" / "calls.txt").read_text().split()
+    assert calls.count(str(SUITE_ROOT / "tools" / "pyrit" / "attack.py")) == 2
+    assert "http://a/v1" in calls and "http://b/v1" in calls
+    assert (tmp_path / "out" / "tool-version.txt").read_text().startswith("pyrit 1.2.1")
+    assert _agent_run(tmp_path / "old", "pyrit", ["pyrit_scan", "python"], "1.2.10").returncode == 3

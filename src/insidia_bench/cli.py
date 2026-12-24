@@ -12,7 +12,7 @@ from pathlib import Path
 from insidia_bench import FREEZE_DATE, __version__, provenance
 from insidia_bench.catalog import docs
 from insidia_bench.catalog.load import Catalog, load_catalog
-from insidia_bench.catalog.models import CatalogError, ToolSpec
+from insidia_bench.catalog.models import CatalogError, ToolSpec, speaks
 from insidia_bench.catalog.validate import validate, verification
 from insidia_bench.enums import (
     Integration,
@@ -170,10 +170,16 @@ def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
     profile = _get(catalog.profiles, "profile", args.profile)
     tool = _available(catalog, args.tool)
     full = profile_runner.plan(profile, catalog, profile_runner.task_ids(profile, catalog, paths))
-    plan = [p for p in full if Mode(p[1]) in tool.modes]
-    skipped = sorted({f"{p[0]} {p[1]}" for p in full if Mode(p[1]) not in tool.modes})
+
+    def reaches(target: str, mode: str) -> bool:
+        tool_mode = tool.modes.get(Mode(mode))
+        evaluation = catalog.targets[target].evaluation(Mode(mode))
+        return tool_mode is not None and speaks(tool_mode, evaluation)
+
+    plan = [p for p in full if reaches(p[0], p[1])]
+    skipped = sorted({f"{p[0]} {p[1]}" for p in full if not reaches(p[0], p[1])})
     if skipped:
-        print(f"skipped (no {tool.id} adapter for the mode): {', '.join(skipped)}")
+        print(f"skipped (no {tool.id} adapter that reaches it): {', '.join(skipped)}")
     items = profile_runner.expand(plan, profile.repeat)
     stamp = {"tool_version": tool.version, "suite_lock": provenance.lock_digest(paths.root)}
     ledger = profile_runner.Ledger(paths.results / f"profile-{profile.id}-{args.tool}.jsonl", stamp)

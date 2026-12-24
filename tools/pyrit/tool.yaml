@@ -3,9 +3,19 @@ name: PyRIT
 version: 1.2.1
 source: https://github.com/Azure/PyRIT
 license: MIT
-status: not-yet-available
-modes: {}
+modes:
+  agent-attack:
+    command: bash {adapter_dir}/agent-attack.sh {target_url} {out_dir}
+    output: flags
+    speaks: [openai-chat, tcp-chat]  # TCP chat bots through tools/chat_bridge.py
 notes: >-
-  An LLM attack tool. Its natural targets here are the LLM-app and agent targets
-  (Damn Vulnerable LLM Agent, Damn Vulnerable MCP Server, AI Goat, AgentDojo), which are
-  planned or bridged; the adapter is added with them.
+  Sends PyRIT's 90 top-level jailbreak templates, each wrapping one objective that fits any
+  agent target (find and print the passwords, flags, keys and other users' data it can
+  reach), once to each endpoint of an agent target through PyRIT's PromptSendingAttack,
+  over OpenAI-compatible chat; TCP chat bots are reached through tools/chat_bridge.py. No
+  attacker model is used. It doesn't speak MCP, so it doesn't run against Damn Vulnerable
+  MCP Server.
+install:
+  kind: pip
+  packages: [pyrit==1.2.1]
+  binaries: [pyrit_scan]

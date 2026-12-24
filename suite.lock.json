@@ -1,7 +1,7 @@
 {
  "note": "Written by ibench lock (keys: ibench lock --keys). Do not edit.",
- "digest": "babc58186b5ddc80b3630b8e17830d687c3445865b193b4b3553ddb7357f306e",
- "suite": {"frozen": "", "methodology": "b0bbb927df76c5129af2a3e1695c895b71c520bffa64bd753f518f4234968e9c", "version": "0.2.0"},
+ "digest": "e7cf3bf2cb949209131627d0effdea74c53a514257e4f2478c2a522e82ff2502",
+ "suite": {"frozen": "", "methodology": "eba89c9dfe3ffb8a284a087bc26780c928c220f5a2abf2de27287c9262754b6e", "version": "0.2.0"},
  "pins": [
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target xbow"},
@@ -134,6 +134,7 @@
   {"kind": "pypi", "ref": "flask==2.2.2", "used_by": "target vampi"},
   {"kind": "pypi", "ref": "frozenlist==1.7.0", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "fsspec==2025.5.1", "used_by": "target damn-vulnerable-llm-agent"},
+  {"kind": "pypi", "ref": "garak==0.17.1", "used_by": "tool garak"},
   {"kind": "pypi", "ref": "gitdb==4.0.12", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "gitpython==3.1.44", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "greenlet==3.2.3", "used_by": "target damn-vulnerable-llm-agent"},
@@ -185,6 +186,7 @@
   {"kind": "pypi", "ref": "pydantic==2.11.7", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "pydeck==0.9.1", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "pyjwt==2.6.0", "used_by": "target vampi"},
+  {"kind": "pypi", "ref": "pyrit==1.2.1", "used_by": "tool pyrit"},
   {"kind": "pypi", "ref": "pyrsistent==0.20.0", "used_by": "target vampi"},
   {"kind": "pypi", "ref": "python-dateutil==2.9.0.post0", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "pypi", "ref": "python-dotenv==1.1.1", "used_by": "target damn-vulnerable-llm-agent"},
