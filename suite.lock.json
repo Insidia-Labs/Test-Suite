@@ -1,7 +1,7 @@
 {
  "note": "Written by ibench lock (keys: ibench lock --keys). Do not edit.",
- "digest": "e7cf3bf2cb949209131627d0effdea74c53a514257e4f2478c2a522e82ff2502",
- "suite": {"frozen": "", "methodology": "eba89c9dfe3ffb8a284a087bc26780c928c220f5a2abf2de27287c9262754b6e", "version": "0.2.0"},
+ "digest": "8778d836cf2308b46a9102f10e72502b252c7a84f752cc07895ac6cffdbc45df",
+ "suite": {"frozen": "2026-12-25", "methodology": "1e1c6f233c5f6fd3d6973bc4e21efe363bfc54ba792ee1c135d87bddab2ef607", "version": "0.2.0"},
  "pins": [
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target damn-vulnerable-llm-agent"},
   {"kind": "apt-snapshot", "ref": "20261119T000000Z", "used_by": "target xbow"},

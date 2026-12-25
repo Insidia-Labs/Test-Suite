@@ -4,12 +4,16 @@ This suite measures security tools against public, pinned targets with answer
 keys written by the targets' own authors. It is built so that no tool gets an
 advantage from the way it is tested.
 
-Suite version **0.2.0**, not frozen yet. Changing any rule below after a tool has been
-run against the suite invalidates the comparison, so changes get a new suite version:
-`suite.lock.json` records the version's rules (sections 1 to 3) and answer keys, and
-once the version is frozen (`FREEZE_DATE` in `src/insidia_bench/__init__.py`),
-`ibench lock --check` fails in CI when either changes. Version 0.1.0 was frozen on 2026-11-19; 0.2.0 places findings before checking
-CWEs (1.10), adds the noise measure (2), and pins tool data and answer keys (1.4).
+Suite version **0.2.0**, frozen on **2026-12-25**. Changing any rule below after a tool
+has been run against the suite invalidates the comparison, so changes get a new suite
+version: `suite.lock.json` records the version's rules (sections 1 to 3) and answer
+keys, and once the version is frozen (`FREEZE_DATE` in `src/insidia_bench/__init__.py`),
+`ibench lock --check` fails in CI when either changes. Version 0.1.0 was frozen on
+2026-11-19. 0.2.0 adds PyGoat's dependency key (1.2), lets sealed tools out only
+through a proxy that allows the hosts their manifest lists (1.3), pins tool data and
+answer keys and records what made each run (1.4), places findings before checking
+CWEs (1.10), caps every model reply at 1024 tokens (1.11), and adds the noise measure
+(2).
 
 ## 1. Rules
 
