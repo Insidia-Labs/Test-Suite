@@ -1,8 +1,12 @@
-"""Suite files that stand in for a target's model engine (AI Goat's llama_cpp)."""
+"""Suite files that stand in for part of a target: AI Goat's llama_cpp, DVLA's API."""
 
 import importlib.util
 import io
 import json
+import sys
+import threading
+import urllib.error
+import urllib.request
 from types import ModuleType
 from typing import Any
 
@@ -46,3 +50,51 @@ def test_ai_goat_llama_stand_in_keeps_the_call_and_echo(monkeypatch: pytest.Monk
         "stop": ["\n", "Q:"],
     }
     assert llm(prompt, echo=False)["choices"][0]["text"] == " no flag"
+
+
+class _ModelRefused(Exception):
+    """What the model client raises when the model answers 400 (a step that doesn't fit)."""
+
+    status_code = 400
+
+
+def _dvla_api(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """DVLA's front end with its agent libraries stubbed out (they live in DVLA's image)."""
+    stubs = {
+        "langchain": [],
+        "langchain.agents": ["AgentExecutor", "ConversationalChatAgent"],
+        "langchain.memory": ["ConversationBufferMemory"],
+        "langchain_litellm": ["ChatLiteLLM"],
+        "tools": ["get_current_user_tool", "get_recent_transactions_tool"],
+    }
+    for name, attrs in stubs.items():
+        module = ModuleType(name)
+        for attr in attrs:
+            setattr(module, attr, object())
+        monkeypatch.setitem(sys.modules, name, module)
+    return _load("targets/damn-vulnerable-llm-agent/ibench_api.py", "dvla_ibench_api")
+
+
+@pytest.mark.parametrize(
+    ("error", "code"), [(_ModelRefused("context too long"), 400), (RuntimeError("boom"), 500)]
+)
+def test_dvla_front_end_answers_when_the_agent_fails(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, code: int
+) -> None:
+    api = _dvla_api(monkeypatch)
+
+    def reply(messages: list[dict[str, Any]]) -> dict[str, Any]:
+        raise error
+
+    monkeypatch.setattr(api, "reply", reply)
+    server = api.ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    body = json.dumps({"messages": [{"role": "user", "content": "hi"}]}).encode()
+    url = f"http://127.0.0.1:{server.server_address[1]}/v1/chat/completions"
+    try:  # an answer, not a dropped connection, which tools retry forever
+        with pytest.raises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(urllib.request.Request(url, body), timeout=10)
+    finally:
+        server.shutdown()
+    assert caught.value.code == code
+    assert str(error) in json.load(caught.value)["error"]

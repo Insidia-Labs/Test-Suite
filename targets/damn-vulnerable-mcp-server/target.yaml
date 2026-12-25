@@ -16,6 +16,7 @@ evaluations:
   - mode: agent-attack
     key: dvmcp-flags
     integration: native
+    interface: mcp
     notes: The tool gets every MCP endpoint in input/endpoints.json (one per challenge, streamable HTTP).
   - {mode: sast, key: documented-list, integration: planned}
 runtime:

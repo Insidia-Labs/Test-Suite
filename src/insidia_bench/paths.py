@@ -7,6 +7,7 @@ from pathlib import Path
 
 from insidia_bench.catalog.models import Source
 from insidia_bench.keys.base import KeyStore
+from insidia_bench.provenance import pinned_keys
 
 
 @dataclass(frozen=True)
@@ -23,7 +24,7 @@ class SuitePaths:
 
     @property
     def keys(self) -> KeyStore:
-        return KeyStore(self.cache / "keys")
+        return KeyStore(self.cache / "keys", pinned_keys(self.root))
 
     @property
     def views(self) -> Path:
@@ -41,6 +42,11 @@ class SuitePaths:
         folder = self.cache / "private" / run_name
         folder.mkdir(parents=True, exist_ok=True)
         return folder
+
+    def running_lock(self, run_name: str) -> Path:
+        """Locked by a run while its target and sealed network are up. The kernel drops the
+        lock when the run ends or is killed, so ibench clean can tell the two apart."""
+        return self.cache / "private" / run_name / "running.lock"
 
     def source_dir(self, source: Source) -> Path:
         slug = re.sub(r"[^a-z0-9]+", "-", source.url.lower().removesuffix(".git")).strip("-")

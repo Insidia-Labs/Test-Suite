@@ -1,18 +1,19 @@
-"""Command line: ``ibench <command>``. Exit codes: 0 ok, 1 problems found, 2 usage error."""
+"""Command line: ``ibench <command>``. Exit codes: 0 ok, 1 problems found, 2 the command
+could not do what was asked (bad input, missing setup, or a failure it explains)."""
 
 import argparse
 import json
 import logging
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from insidia_bench import FREEZE_DATE, __version__
+from insidia_bench import FREEZE_DATE, __version__, provenance
 from insidia_bench.catalog import docs
 from insidia_bench.catalog.load import Catalog, load_catalog
-from insidia_bench.catalog.models import CatalogError, ToolSpec
-from insidia_bench.catalog.validate import validate
+from insidia_bench.catalog.models import CatalogError, ToolSpec, speaks
+from insidia_bench.catalog.validate import validate, verification
 from insidia_bench.enums import (
     Integration,
     Level,
@@ -29,15 +30,23 @@ from insidia_bench.paths import SuitePaths
 from insidia_bench.records import Score
 from insidia_bench.report import scorecard
 from insidia_bench.report.runs import load_scores, markdown
-from insidia_bench.run import adapter_check, live, profile_runner
-from insidia_bench.run.docker_ops import docker_available
+from insidia_bench.run import adapter_check, cleanup, key_pins, live, profile_runner
+from insidia_bench.run.docker_ops import DockerError, docker_available
+from insidia_bench.run.isolation import IsolationError
 from insidia_bench.run.pipeline import RunError, RunRequest
 from insidia_bench.run.pipeline import run as run_one
 from insidia_bench.scoring import adjudication
+from insidia_bench.scoring.adjudication import AdjudicationError
 from insidia_bench.scoring.score import score_run
-from insidia_bench.scoring.upstream import import_agentdojo, import_jsonl, summarize
+from insidia_bench.scoring.upstream import (
+    UpstreamImportError,
+    import_agentdojo,
+    import_jsonl,
+    summarize,
+)
 from insidia_bench.setup import images, model_server, suite_lock, target_setup, tools
 from insidia_bench.setup.fetch import FetchError, fetch
+from insidia_bench.setup.model_server import ModelServerError
 
 
 def find_root(start: Path) -> Path:
@@ -78,9 +87,12 @@ def cmd_list(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> i
 
 
 def cmd_validate(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    problems = validate(catalog, paths.root)
+    found, notes = verification(catalog.tools.values(), paths.root)
+    problems = validate(catalog, paths.root) + found
     for problem in problems:
         print(f"problem: {problem}")
+    for note in notes:
+        print(f"note: {note}")
     counts = {i.value: 0 for i in Integration}
     for target in catalog.targets.values():
         for ev in target.evaluations:
@@ -97,7 +109,7 @@ def cmd_fetch(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
     ids = list(catalog.targets) if args.target == "all" else [args.target]
     failed = 0
     for target_id in ids:
-        target = catalog.targets[target_id]
+        target = _get(catalog.targets, "target", target_id)
         try:
             dest = fetch(target.source, paths.source_dir(target.source))
             print(f"{target_id}: {dest}")
@@ -107,8 +119,15 @@ def cmd_fetch(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
     return 1 if failed else 0
 
 
+def _get[T](items: Mapping[str, T], kind: str, key: str) -> T:
+    """An id from the command line; an unknown one is a usage error, not a traceback."""
+    if key not in items:
+        raise RunError(f"no {kind} {key!r}; known: {', '.join(sorted(items))}")
+    return items[key]
+
+
 def _available(catalog: Catalog, tool_id: str) -> ToolSpec:
-    tool = catalog.tools[tool_id]
+    tool = _get(catalog.tools, "tool", tool_id)
     if tool.status != ToolStatus.AVAILABLE:
         raise RunError(f"{tool.id} is {tool.status}; see tools/{tool.id}/tool.yaml")
     return tool
@@ -117,7 +136,7 @@ def _available(catalog: Catalog, tool_id: str) -> ToolSpec:
 def cmd_run(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     request = RunRequest(
         tool=_available(catalog, args.tool),
-        target=catalog.targets[args.target],
+        target=_get(catalog.targets, "target", args.target),
         mode=Mode(args.mode),
         variant=args.variant,
         task=args.task or "",
@@ -148,20 +167,30 @@ def cmd_run(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> in
 
 
 def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    profile = catalog.profiles[args.profile]
+    profile = _get(catalog.profiles, "profile", args.profile)
     tool = _available(catalog, args.tool)
     full = profile_runner.plan(profile, catalog, profile_runner.task_ids(profile, catalog, paths))
-    plan = [p for p in full if Mode(p[1]) in tool.modes]
-    skipped = sorted({f"{p[0]} {p[1]}" for p in full if Mode(p[1]) not in tool.modes})
+
+    def reaches(target: str, mode: str) -> bool:
+        tool_mode = tool.modes.get(Mode(mode))
+        evaluation = catalog.targets[target].evaluation(Mode(mode))
+        return tool_mode is not None and speaks(tool_mode, evaluation)
+
+    plan = [p for p in full if reaches(p[0], p[1])]
+    skipped = sorted({f"{p[0]} {p[1]}" for p in full if not reaches(p[0], p[1])})
     if skipped:
-        print(f"skipped (no {tool.id} adapter for the mode): {', '.join(skipped)}")
+        print(f"skipped (no {tool.id} adapter that reaches it): {', '.join(skipped)}")
     items = profile_runner.expand(plan, profile.repeat)
-    ledger = profile_runner.Ledger(paths.results / f"profile-{profile.id}-{args.tool}.jsonl")
+    stamp = {"tool_version": tool.version, "suite_lock": provenance.lock_digest(paths.root)}
+    ledger = profile_runner.Ledger(paths.results / f"profile-{profile.id}-{args.tool}.jsonl", stamp)
     todo = profile_runner.pending(items, ledger, args.resume)
     print(
         f"{len(items)} runs planned ({len(plan)} x {profile.repeat} repeat(s), "
         f"{profile.wall_seconds}s each); {len(todo)} to run, {args.jobs} at a time"
     )
+    if args.jobs > 1:
+        print("note: parallel runs share this machine, so their wall times and timeouts")
+        print("      aren't comparable with runs made one at a time (recorded in run.json)")
     if args.dry_run:
         for item in todo:
             print(f"  {item.target} {item.mode} {item.variant} {item.task} #{item.repeat}")
@@ -178,6 +207,7 @@ def cmd_profile(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
             budget_usd=profile.budget_usd,
             budget_tokens=profile.budget_tokens,
             container=args.container,
+            parallel_jobs=args.jobs,
         )
         return run_one(request, paths)
 
@@ -218,13 +248,14 @@ def cmd_tools(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
         for tool in catalog.tools.values():
             kind = tool.install.kind if tool.install else "-"
             have = "yes" if tools.installed(tool, paths.cache) else "-"
-            rows.append([tool.id, tool.version, kind, have, "yes" if tool.verified else "no"])
+            verified = ", ".join(sorted(m.value for m in tool.verified)) or "no"
+            rows.append([tool.id, tool.version, kind, have, verified])
         _print_table(rows)
         return 0
     failed = 0
     for tool_id in ids:
         try:
-            provided = tools.install(catalog.tools[tool_id], paths.cache)
+            provided = tools.install(_get(catalog.tools, "tool", tool_id), paths.cache)
             print(f"{tool_id}: {', '.join(provided)}")
         except tools.ToolInstallError as exc:
             failed += 1
@@ -234,7 +265,7 @@ def cmd_tools(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
 
 
 def cmd_prepare(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    target = catalog.targets[args.target]
+    target = _get(catalog.targets, "target", args.target)
     if target.prepare is None:
         print(f"{target.id} has no setup step")
         return 0
@@ -251,7 +282,7 @@ def cmd_prepare(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -
 
 def cmd_build_check(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
     """Build every task of a live target with the suite's pins; report what fails."""
-    target = catalog.targets[args.target]
+    target = _get(catalog.targets, "target", args.target)
     if target.runtime is None:
         raise RunError(f"{target.id} has no live runtime")
     src = fetch(target.source, paths.source_dir(target.source))
@@ -264,7 +295,7 @@ def cmd_build_check(args: argparse.Namespace, catalog: Catalog, paths: SuitePath
 
 
 def cmd_check_adapter(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    tool = catalog.tools[args.tool]
+    tool = _get(catalog.tools, "tool", args.tool)
     mode = Mode(args.mode)
     if mode not in tool.modes:
         raise RunError(f"{tool.id} has no {mode.value} adapter")
@@ -274,9 +305,35 @@ def cmd_check_adapter(args: argparse.Namespace, catalog: Catalog, paths: SuitePa
         f"{tool.id} {mode.value}: {result.status}; findings: {result.findings}; "
         f"version: {result.reported_version or '?'}; output: {result.out_dir}"
     )
+    print(f"check id (a manifest's verified can name it): {result.check_id}")
     if result.detail:
         print(result.detail, file=sys.stderr)
     return 0 if result.status == RunStatus.OK else 1
+
+
+def cmd_clean(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
+    """List what nothing reads any more and what killed runs left in Docker (with --images,
+    the suite's Docker images too); remove it with --yes. Run it while no runs are going."""
+    files = cleanup.leftover_files(paths, catalog.tools.values())
+    reachable = docker_available()
+    found_docker = cleanup.leftover_docker(paths) if reachable else []
+    if not reachable:
+        print("note: Docker isn't reachable, so no containers were checked", file=sys.stderr)
+    found_images = cleanup.leftover_images(images.current_image(paths.cache)) if args.images else []
+    verb = "removing" if args.yes else "would remove"
+    for path in files:
+        print(f"{verb} {path}")
+    for kind, name in found_docker:
+        print(f"{verb} {kind} {name}")
+    for ref in found_images:
+        print(f"{verb} image {ref}")
+    if args.yes:
+        cleanup.remove_files(files)
+        cleanup.remove_docker(found_docker)  # first: Docker keeps images a container uses
+        cleanup.remove_images(found_images)
+    elif files or found_docker or found_images:
+        print("nothing removed: add --yes to remove these")
+    return 0
 
 
 def cmd_scorecard(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
@@ -365,26 +422,46 @@ def cmd_model(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> 
 
 
 def cmd_lock(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    """Write the lock file, check it is up to date (--check), or check every pin upstream."""
+    """Write the lock file (and re-pin the answer keys the fetched sources build, with
+    --keys), check it is up to date (--check), or check every pin upstream (--online)."""
     pins = suite_lock.collect(catalog, paths.root)
     if args.online:
-        problems = suite_lock.check_online(pins)
-        for problem in problems:
-            pin = problem.pin
-            print(f"{problem.status}: {pin.kind} {pin.ref} ({pin.used_by}): {problem.detail}")
-        gone = sum(p.status == PinStatus.MISSING for p in problems)
-        print(f"{len(pins)} pins checked: {gone} gone upstream, {len(problems) - gone} not checked")
-        return 1 if problems else 0
+        return _lock_online(pins)
+    keys = provenance.pinned_keys(paths.root)
+    if args.keys:
+        built, skipped = key_pins.digests(catalog.targets.values(), paths)
+        for line in skipped:
+            print(f"not rebuilt (any old pin stays): {line}")
+        keys = {**keys, **built}
+    freeze = suite_lock.current_freeze(paths.root)
+    problems = suite_lock.freeze_problems(paths.root, freeze, keys)
     changes = suite_lock.stale(paths.root, pins)
-    for line in changes:
+    if suite_lock.recorded_freeze(paths.root) != freeze and not problems:
+        when = f"frozen on {freeze.frozen}" if freeze.frozen else "not frozen yet"
+        changes.append(f"+ suite {freeze.version}, {when}")
+    for line in [*changes, *problems]:
         print(line)
     if args.check:
         state = "out of date: run ibench lock" if changes else "up to date"
         print(f"{suite_lock.LOCK_FILE} is {state}")
-        return 1 if changes else 0
-    digest = suite_lock.write(paths.root, pins)
-    print(f"{suite_lock.LOCK_FILE}: {len(pins)} pins, digest {digest[:16]}")
+        return 1 if changes or problems else 0
+    if problems:
+        return 1
+    digest = suite_lock.write(paths.root, pins, keys, freeze)
+    print(
+        f"{suite_lock.LOCK_FILE}: {len(pins)} pins, {len(keys)} answer keys, digest {digest[:16]}"
+    )
     return 0
+
+
+def _lock_online(pins: Sequence[suite_lock.Pin]) -> int:
+    problems = suite_lock.check_online(pins)
+    for problem in problems:
+        pin = problem.pin
+        print(f"{problem.status}: {pin.kind} {pin.ref} ({pin.used_by}): {problem.detail}")
+    gone = sum(p.status == PinStatus.MISSING for p in problems)
+    print(f"{len(pins)} pins checked: {gone} gone upstream, {len(problems) - gone} not checked")
+    return 1 if problems else 0
 
 
 def cmd_docs(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
@@ -400,7 +477,8 @@ def cmd_docs(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> i
 
 
 def cmd_doctor(args: argparse.Namespace, catalog: Catalog, paths: SuitePaths) -> int:
-    print(f"ibench {__version__} (frozen {FREEZE_DATE}), root {paths.root}")
+    state = f"frozen {FREEZE_DATE}" if FREEZE_DATE else "not frozen yet"
+    print(f"ibench {__version__} ({state}), root {paths.root}")
     print(f"answer-key plugins: {', '.join(sorted(REGISTRY))}")
     has_docker = docker_available()
     print(f"docker: {'ok' if has_docker else 'not available (live targets will not run)'}")
@@ -419,6 +497,9 @@ def _catalog_commands(sub: Subcommands) -> None:
     lk_mode = lk.add_mutually_exclusive_group()
     lk_mode.add_argument("--check", action="store_true", help="fail if the lock file is stale")
     lk_mode.add_argument("--online", action="store_true", help="check every pin still resolves")
+    lk_mode.add_argument(
+        "--keys", action="store_true", help="also pin the answer keys the fetched sources build"
+    )
     sub.add_parser("doctor", help="check docker and plugins")
     dc = sub.add_parser("docs", help="write the catalog's facts into README.md and docs/")
     dc.add_argument("--check", action="store_true", help="fail if they are out of date")
@@ -450,6 +531,11 @@ def _run_commands(sub: Subcommands) -> None:
     prof.add_argument("--dry-run", action="store_true")
     prof.add_argument("--jobs", type=int, default=1, help="runs at the same time")
     prof.add_argument("--resume", action="store_true", help="skip runs the ledger has scored")
+    cl = sub.add_parser(
+        "clean", help="remove files nothing reads, and what killed runs left in Docker"
+    )
+    cl.add_argument("--images", action="store_true", help="also the suite's Docker images")
+    cl.add_argument("--yes", action="store_true", help="remove them (otherwise only list)")
     ca = sub.add_parser("check-adapter", help="run one adapter once and check its output parses")
     ca.add_argument("--tool", required=True)
     ca.add_argument("--mode", required=True, choices=[m.value for m in Mode])
@@ -517,6 +603,7 @@ COMMANDS = {
     "docs": cmd_docs,
     "tools": cmd_tools,
     "check-adapter": cmd_check_adapter,
+    "clean": cmd_clean,
     "prepare": cmd_prepare,
     "build-check": cmd_build_check,
     "scorecard": cmd_scorecard,
@@ -539,8 +626,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         FetchError,
         KeyBuildError,
         SealError,
-        KeyError,
         tools.ToolInstallError,
+        UpstreamImportError,
+        AdjudicationError,
+        ModelServerError,
+        DockerError,
+        IsolationError,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

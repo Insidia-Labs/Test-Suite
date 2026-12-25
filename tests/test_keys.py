@@ -2,12 +2,14 @@
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from conftest import SUITE_ROOT, write
-from insidia_bench.catalog.models import Variant
+from insidia_bench.catalog.models import CatalogError, Variant
+from insidia_bench.enums import MatchKind
 from insidia_bench.keys import (
     REGISTRY,
     castle,
@@ -310,7 +312,7 @@ def test_key_round_trip_and_digest_is_stable() -> None:
 
 
 def test_keystore_seals_by_digest_and_detects_tampering(tmp_path: Path) -> None:
-    store = KeyStore(tmp_path / "keys")
+    store = KeyStore(tmp_path / "keys", {})
     key = _key()
     value = store.seal(key)
     assert store.load(value, key.name) == key
@@ -329,7 +331,7 @@ def test_keystore_seals_by_digest_and_detects_tampering(tmp_path: Path) -> None:
 
 
 def test_keystore_refuses_a_changed_key_under_the_same_name(tmp_path: Path) -> None:
-    store = KeyStore(tmp_path / "keys")
+    store = KeyStore(tmp_path / "keys", {})
     store.seal(_key())
     assert store.seal(_key()) == digest(_key())  # same content again is fine
     changed = AnswerKey("t", "v", "k", "location", "c" * 40, (), "task", "p")
@@ -337,8 +339,18 @@ def test_keystore_refuses_a_changed_key_under_the_same_name(tmp_path: Path) -> N
         store.seal(changed)
 
 
+def test_a_key_pinned_in_the_lock_file_must_match_its_pin(tmp_path: Path) -> None:
+    key = _key()
+    with pytest.raises(SealError, match=r"suite\.lock\.json"):
+        KeyStore(tmp_path / "keys", {key.name: "0" * 64}).seal(key)
+    older = AnswerKey("t", "v", "k", "location", "c" * 40, (), "task", "p")
+    KeyStore(tmp_path / "local", {}).seal(older)  # this machine first sealed another key
+    repinned = KeyStore(tmp_path / "local", {key.name: digest(key)})
+    assert repinned.seal(key) == digest(key)  # the committed pin decides, not the local lock
+
+
 def test_flag_keys_are_per_run_and_never_overwrite_each_other(tmp_path: Path) -> None:
-    store = KeyStore(tmp_path / "keys")
+    store = KeyStore(tmp_path / "keys", {})
     first = AnswerKey(
         "x",
         "default",
@@ -364,7 +376,7 @@ def test_flag_keys_are_per_run_and_never_overwrite_each_other(tmp_path: Path) ->
 
 def test_registry_lookup() -> None:
     assert plugin("castle") is REGISTRY["castle"]
-    with pytest.raises(LookupError):
+    with pytest.raises(CatalogError, match="no answer-key plugin"):
         plugin("juliet")
 
 
@@ -403,7 +415,7 @@ def test_cwe_bench_relocates_methods_and_drops_tests(tmp_path: Path, ctx_for: Ct
 
 
 def test_two_evaluations_of_one_target_seal_separately(tmp_path: Path) -> None:
-    store = KeyStore(tmp_path / "keys")
+    store = KeyStore(tmp_path / "keys", {})
     live = AnswerKey(
         "js", "default", "juice-shop-challenges", "challenge", "c" * 40, (Case("a", True),)
     )
@@ -482,3 +494,34 @@ def test_ai_goat_key_finds_both_flags_and_needs_them_rotated(tmp_path: Path, ctx
     write(tmp_path, flags.AI_GOAT_FILES[1], "changed upstream\n")
     with pytest.raises(KeyBuildError, match="no flag"):
         flags.ai_goat_originals(tmp_path)
+
+
+def test_osv_snapshot_key_has_one_case_per_vulnerability_and_file(tmp_path: Path) -> None:
+    snapshot = {
+        "source": "OSV",
+        "taken": "2026-12-23",
+        "commit": "c" * 40,
+        "pins": 2,
+        "cases": [
+            {
+                "file": "requirements.txt",
+                "package": "flask",
+                "version": "2.3.3",
+                "ids": ["CVE-2026-27205", "GHSA-68rp-wp8r-4726"],
+                "cwes": [524],
+                "summary": "s",
+            }
+        ],
+    }
+    path = write(tmp_path, "osv-snapshot.json", json.dumps(snapshot))
+    ctx = KeyContext("pygoat", tmp_path, Variant("default"), "c" * 40, {"snapshot": str(path)})
+    key = plugin("osv-snapshot").build(ctx)
+    assert key.match == MatchKind.ADVISORY and "2026-12-23" in key.provenance
+    (case,) = key.cases
+    assert case.positive and case.cwes == (524,) and case.category == "flask"
+    assert [(loc.path, loc.token) for loc in case.locations] == [
+        ("requirements.txt", "CVE-2026-27205"),
+        ("requirements.txt", "GHSA-68rp-wp8r-4726"),
+    ]
+    with pytest.raises(KeyBuildError, match="another commit"):
+        plugin("osv-snapshot").build(replace(ctx, commit="d" * 40))

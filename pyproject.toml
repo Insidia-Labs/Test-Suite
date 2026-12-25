@@ -1,6 +1,6 @@
 [project]
 name = "insidia-bench"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tool-agnostic security testing suite: pinned targets, sealed answer keys, one scorer for every tool."
 readme = "README.md"
 requires-python = ">=3.14"
@@ -64,6 +64,11 @@ include = ["src", "scripts", "tools"]
 
 [tool.ty.terminal]
 error-on-warning = true
+
+[[tool.ty.overrides]]
+# Runs with PyRIT's own Python (tools/pyrit/agent-attack.sh), not the suite's.
+include = ["tools/pyrit/attack.py"]
+rules = { import-not-found = "ignore" }
 
 [tool.ruff.lint.isort]
 known-first-party = ["insidia_bench", "conftest"]

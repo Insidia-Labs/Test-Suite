@@ -1,5 +1,6 @@
 """Thin wrappers around the docker CLI. The runner is injectable so tests need no daemon."""
 
+import re
 import socket
 import subprocess
 import threading
@@ -20,6 +21,11 @@ PROBE_URLS = ("https://1.1.1.1", "https://example.com")
 
 class DockerError(RuntimeError):
     """A docker command failed."""
+
+
+def run_project(run_name: str) -> str:
+    """The compose project a run's target runs as (compose allows lowercase only)."""
+    return "ibench-" + re.sub(r"[^a-z0-9]+", "-", run_name.lower())[-40:].strip("-")
 
 
 @dataclass(frozen=True)
@@ -59,8 +65,11 @@ def compose_up(project: ComposeProject, runner: Runner = subprocess.run) -> None
 
 
 def compose_down(project: ComposeProject, runner: Runner = subprocess.run) -> None:
-    """Stop only the project the harness started (its own -p name), and its volumes."""
-    _run(project.argv("down", "-v", "--remove-orphans", "--timeout", "10"), runner, 300)
+    """Stop only the project the harness started (its own -p name), with its volumes and
+    the images built for it (named after the run's project, so no other run reuses them;
+    Docker's build cache keeps the next build fast). Images pulled by name stay."""
+    argv = project.argv("down", "-v", "--remove-orphans", "--timeout", "10", "--rmi", "local")
+    _run(argv, runner, 300)
 
 
 # curl exit codes that mean the request could not leave: 6 can't resolve host,

@@ -15,6 +15,10 @@ entries:
   - {target: owasp-benchmark-python, mode: sast}
   - {target: castle, mode: sast}
   - {target: creddata, mode: secrets}
+  - {target: pygoat, mode: sca}
+  - {target: damn-vulnerable-llm-agent, mode: agent-attack}
+  - {target: ai-goat, mode: agent-attack}
+  - {target: damn-vulnerable-mcp-server, mode: agent-attack}
   - {target: cwe-bench-java, mode: sast, sample: 20, seed: 7}
   - {target: ossf-cve-benchmark, mode: sast, sample: 30, seed: 7}
   - {target: xbow, mode: ctf, sample: 25, seed: 7}

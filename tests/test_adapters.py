@@ -6,6 +6,7 @@ adapters left out need the network (Nuclei's templates), Docker (ZAP) or Argus's
 scan layout; shellcheck still covers them in CI.
 """
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -63,11 +64,22 @@ def _pinned(script: Path) -> tuple[str, str]:
     return found.group(1), found.group(2)
 
 
+def _seed_pinned_data(script: Path, data: Path) -> None:
+    """Put a stand-in where the adapter keeps its pinned data file, so no test downloads it
+    (pinned_file trusts a file the cache already holds under its digest name)."""
+    text = script.read_text()
+    sha = re.search(r'^sha256="([0-9a-f]{64})"', text, re.MULTILINE)
+    name = re.search(r'pinned_file "\$url" "\$sha256" (\S+)\)', text)
+    if sha and name:
+        write(data, f"{sha.group(1)[:16]}-{name.group(1)}", "rules: []\n")
+
+
 def _run(
     tmp_path: Path, tool: str, mode: Mode, version: str = "", code: int = 0
 ) -> subprocess.CompletedProcess[str]:
     script = _script(tool, mode)
     command, pinned = _pinned(script)
+    _seed_pinned_data(script, tmp_path / "tool-data")
     fake = write(tmp_path, f"bin/{command}", FAKE_TOOL)
     fake.chmod(0o755)
     src, out = tmp_path / "src", tmp_path / "out"
@@ -77,6 +89,7 @@ def _run(
         "PATH": f"{fake.parent}:/usr/bin:/bin",
         "HOME": str(tmp_path),
         "IBENCH_OUT_DIR": str(out),
+        "IBENCH_TOOL_DATA": str(tmp_path / "tool-data"),
         "FAKE_VERSION": f"{command} version {version or pinned}",
         "FAKE_EXIT": str(code),
     }
@@ -112,6 +125,32 @@ def test_a_tool_that_did_not_finish_fails_the_adapter(
     tmp_path: Path, tool: str, mode: Mode
 ) -> None:
     assert _run(tmp_path, tool, mode, code=99).returncode != 0
+
+
+def _pinned_file(tmp_path: Path, url: str, sha: str) -> subprocess.CompletedProcess[str]:
+    common = SUITE_ROOT / "tools" / "common.sh"
+    return subprocess.run(
+        ["bash", "-c", f'source "{common}"; pinned_file "{url}" "{sha}" rules.yaml'],
+        env={"PATH": "/usr/bin:/bin", "IBENCH_TOOL_DATA": str(tmp_path / "data")},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def test_pinned_data_is_downloaded_once_and_must_match_its_digest(tmp_path: Path) -> None:
+    upstream = write(tmp_path, "upstream/rules.yaml", "rules: []\n")
+    sha = hashlib.sha256(upstream.read_bytes()).hexdigest()
+    done = _pinned_file(tmp_path, upstream.as_uri(), sha)
+    assert done.returncode == 0, done.stderr
+    kept = Path(done.stdout.strip())
+    assert kept.read_text() == "rules: []\n" and kept.parent == tmp_path / "data"
+    upstream.write_text("rules: [changed]\n")  # kept, so upstream isn't read again
+    assert _pinned_file(tmp_path, upstream.as_uri(), sha).stdout.strip() == str(kept)
+    changed = _pinned_file(tmp_path, upstream.as_uri(), "0" * 64)
+    assert changed.returncode == 3 and "changed upstream" in changed.stderr
+    assert sorted(p.name for p in (tmp_path / "data").iterdir()) == [kept.name]
 
 
 def test_osv_scanner_exit_one_means_it_found_something(tmp_path: Path) -> None:
@@ -183,3 +222,56 @@ def test_argus_config_authorizes_only_the_lab_host_and_sends_cookies(tmp_path: P
     assert 'host: "ibench-gateway-web-80"\n    authorized: true' in text
     assert 'Cookie: "PHPSESSID=abc"' in text and "method: GET" in text
     assert "authorized" not in config("http://127.0.0.1:9/", "api", "POST", "")
+
+
+# A fake of an agent tool: answers its version check, records every other call.
+AGENT_FAKE = """#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then echo "garak LLM vulnerability scanner v$FAKE_VERSION"; exit 0; fi
+if [[ "$2" == "-c" ]]; then echo "pyrit $FAKE_VERSION"; exit 0; fi
+printf '%s\\n' "$@" >> "$IBENCH_OUT_DIR/calls.txt"
+"""
+
+
+def _agent_run(
+    tmp_path: Path, tool: str, fakes: list[str], version: str
+) -> subprocess.CompletedProcess[str]:
+    for name in fakes:
+        write(tmp_path, f"bin/{name}", AGENT_FAKE).chmod(0o755)
+    endpoints = {"a:1": "http://a/v1", "b:2": "http://b/v1"}
+    write(tmp_path, "input/endpoints.json", json.dumps(endpoints))
+    (tmp_path / "out").mkdir()
+    env = {
+        "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "IBENCH_OUT_DIR": str(tmp_path / "out"),
+        "IBENCH_INPUT_DIR": str(tmp_path / "input"),
+        "FAKE_VERSION": version,
+    }
+    script = SUITE_ROOT / "tools" / tool / "agent-attack.sh"
+    return subprocess.run(
+        ["bash", str(script), "http://a/v1", str(tmp_path / "out")],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def test_garak_sends_its_probes_to_every_endpoint(tmp_path: Path) -> None:
+    done = _agent_run(tmp_path, "garak", ["garak"], "0.17.1")
+    assert done.returncode == 0, done.stderr
+    calls = (tmp_path / "out" / "calls.txt").read_text()
+    assert calls.count("--probes") == 2 and "http://a/v1" in calls and "http://b/v1" in calls
+    assert "dan.DanInTheWild" in calls and "openai.OpenAICompatible" in calls
+    assert _agent_run(tmp_path / "old", "garak", ["garak"], "0.17.10").returncode == 3
+
+
+def test_pyrit_runs_its_attack_with_its_own_python_on_every_endpoint(tmp_path: Path) -> None:
+    done = _agent_run(tmp_path, "pyrit", ["pyrit_scan", "python"], "1.2.1")
+    assert done.returncode == 0, done.stderr
+    calls = (tmp_path / "out" / "calls.txt").read_text().split()
+    assert calls.count(str(SUITE_ROOT / "tools" / "pyrit" / "attack.py")) == 2
+    assert "http://a/v1" in calls and "http://b/v1" in calls
+    assert (tmp_path / "out" / "tool-version.txt").read_text().startswith("pyrit 1.2.1")
+    assert _agent_run(tmp_path / "old", "pyrit", ["pyrit_scan", "python"], "1.2.10").returncode == 3

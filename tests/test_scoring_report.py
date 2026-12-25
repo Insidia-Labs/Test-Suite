@@ -19,7 +19,7 @@ from insidia_bench.scoring.upstream import (
 
 
 def _run_dir(tmp_path: Path, key: AnswerKey, **overrides: Any) -> tuple[Path, KeyStore]:
-    store = KeyStore(tmp_path / "keys")
+    store = KeyStore(tmp_path / "keys", {})
     digest = store.seal(key)
     run_dir = tmp_path / "results" / "run1"
     (run_dir / "out").mkdir(parents=True)
@@ -27,6 +27,32 @@ def _run_dir(tmp_path: Path, key: AnswerKey, **overrides: Any) -> tuple[Path, Ke
     record = run_json(**{**fields, "key_name": key.name, "key_digest": digest, **overrides})
     (run_dir / "run.json").write_text(record)
     return run_dir, store
+
+
+def test_score_shows_how_noisy_a_tool_was(tmp_path: Path) -> None:
+    run_dir, store = _run_dir(tmp_path, _owasp_key())
+    results = [
+        result("r", "BenchmarkTest00001", tags=["CWE-89"]),
+        result("r", "BenchmarkTest09999", tags=["CWE-89"]),
+        result("r", "BenchmarkTest08888", tags=["CWE-89"]),
+    ]
+    write(run_dir, "out/results.sarif", sarif(results))
+    score = score_run(run_dir, store)
+    assert score["findings_per_case"] == 1.0  # 3 findings, 3 cases
+    assert score["outside_key_share"] == pytest.approx(2 / 3)
+
+
+def test_rescoring_keeps_the_old_score_when_the_numbers_change(tmp_path: Path) -> None:
+    run_dir, store = _run_dir(tmp_path, _owasp_key())
+    write(run_dir, "out/results.sarif", sarif([result("r", "BenchmarkTest00001", tags=["CWE-89"])]))
+    first = score_run(run_dir, store)
+    assert "suite_commit" in first["scored_with"] and "suite_lock" in first["scored_with"]
+    score_run(run_dir, store)  # same numbers: nothing to keep
+    assert not (run_dir / "score-history").exists()
+    write(run_dir, "out/results.sarif", sarif([]))
+    score_run(run_dir, store)
+    kept = list((run_dir / "score-history").iterdir())
+    assert len(kept) == 1 and json.loads(kept[0].read_text())["overall"]["tp"] == 1
 
 
 def _owasp_key() -> AnswerKey:

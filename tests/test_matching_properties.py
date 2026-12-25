@@ -2,8 +2,8 @@
 
 Example tests pin known cases; these check the rules that make scores fair whatever a
 tool reports: more findings never lose a hit, order and duplicates don't matter, every
-finding is either matched or sent to adjudication, looser CWE rules never unmatch a
-finding, and a wider line tolerance never loses a hit.
+finding is either matched or sent to adjudication, and looser CWE or line rules never
+lose a hit.
 """
 
 import random
@@ -113,15 +113,14 @@ def test_every_finding_is_matched_or_sent_to_adjudication(
 
 @settings(max_examples=300)
 @given(keys_and_findings, st.integers(min_value=0, max_value=5))
-def test_looser_cwe_rules_never_unmatch_a_finding(
+def test_looser_cwe_rules_never_lose_a_hit(
     pair: tuple[AnswerKey, list[Finding]], tolerance: int
 ) -> None:
-    """A finding matched under stricter CWE rules is still matched under looser ones. It
-    may land on a different case: each finding counts for its nearest compatible case, and
-    a looser rule can make a nearer case compatible."""
+    """A finding is placed by where it is (nearest case, most specific token) before its
+    CWE is checked, so a looser CWE rule can only add hits, never move them."""
     key, findings = pair
     strict, family, anything = (
-        _matched(match_findings(key, findings, MatchParams(mode, tolerance)))
+        _hit(match_findings(key, findings, MatchParams(mode, tolerance)))
         for mode in (CweMode.STRICT, CweMode.FAMILY, CweMode.ANY)
     )
     assert strict <= family <= anything

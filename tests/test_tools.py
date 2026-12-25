@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import subprocess
 import sys
 import tarfile
@@ -177,10 +178,14 @@ def _checked_tool(root: Path, body: str) -> ToolSpec:
 def test_check_adapter_ok_and_failures(tmp_path: Path) -> None:
     ok = adapter_check.check(_checked_tool(tmp_path, SARIF_ADAPTER), Mode.SAST, tmp_path, "/src")
     assert (ok.status, ok.findings, ok.reported_version) == ("ok", 1, "demo 1.0")
+    record = json.loads((ok.out_dir.parent / "check.json").read_text())
+    assert ok.check_id == ok.out_dir.parent.name and ok.check_id.split("-")[1] == "demo"
+    assert (record["status"], record["findings"], record["mode"]) == ("ok", 1, "sast")
     crash = adapter_check.check(
         _checked_tool(tmp_path, "raise SystemExit('broken')"), Mode.SAST, tmp_path, "/src"
     )
     assert crash.status == "error" and "broken" in crash.detail
+    assert json.loads((crash.out_dir.parent / "check.json").read_text())["status"] == "error"
     junk = "import pathlib,sys; (pathlib.Path(sys.argv[2])/'results.sarif').write_text('junk')"
     bad = adapter_check.check(_checked_tool(tmp_path, junk), Mode.SAST, tmp_path, "/src")
     assert bad.status == "unreadable-output"
@@ -196,3 +201,5 @@ def test_a_docker_tool_gets_its_pinned_image(tmp_path: Path) -> None:
 def test_tool_env_puts_suite_tools_first(tmp_path: Path) -> None:
     env = adapter_check.tool_env(_tool(Install("pip")), tmp_path, {"IBENCH_X": "1"})
     assert env["PATH"].startswith(str(tmp_path / "tools" / "bin")) and env["IBENCH_X"] == "1"
+    assert env["IBENCH_TOOL_DATA"] == str(tmp_path / "tool-data")  # pinned rules, databases
+    assert (tmp_path / "tool-data").is_dir()

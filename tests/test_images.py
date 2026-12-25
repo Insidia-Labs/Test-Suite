@@ -19,18 +19,22 @@ def _tool(tool_id: str, install: Install | None) -> ToolSpec:
 TOOLS = [
     _tool("gitleaks", Install("archive", "https://x/g.tgz", "a" * 64, "gitleaks")),
     _tool("semgrep", Install("pip", packages=("semgrep==1.186.0",), binaries=("semgrep",))),
+    _tool("lynx", Install("pip", packages=("lynx==1",), binaries=("lynx",), python="3.14")),
     _tool("zap", Install("docker", image="zap@sha256:" + "0" * 64)),
-    _tool("lynx", None),
+    _tool("nothing", None),
 ]
 
 
 def test_dockerfile_pins_base_and_packages_and_skips_docker_tools() -> None:
     text = images.dockerfile(TOOLS)
     assert text.startswith(f"FROM {images.BASE_IMAGE}\n") and "@sha256:" in images.BASE_IMAGE
-    assert "/opt/ibench/semgrep/bin/pip install --no-cache-dir semgrep==1.186.0" in text
+    assert f"pip install --no-cache-dir uv=={images.UV_VERSION}" in text
+    assert "uv venv --python 3.12 /opt/ibench/semgrep" in text  # the default, as on the host
+    assert "uv venv --python 3.14 /opt/ibench/lynx" in text  # the manifest's own Python
+    assert "--python /opt/ibench/lynx/bin/python lynx==1" in text
     assert "ln -s /opt/ibench/semgrep/bin/semgrep /usr/local/bin/semgrep" in text
     assert "zap" not in text and "COPY bin/ /usr/local/bin/" in text
-    assert [t.id for t in images.image_tools(TOOLS)] == ["gitleaks", "semgrep"]
+    assert [t.id for t in images.image_tools(TOOLS)] == ["gitleaks", "semgrep", "lynx"]
 
 
 def test_build_context_needs_installed_binaries_and_tag_tracks_content(tmp_path: Path) -> None:

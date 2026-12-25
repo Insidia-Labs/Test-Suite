@@ -27,6 +27,7 @@ from insidia_bench.catalog.models import (
     ViewSpec,
 )
 from insidia_bench.enums import (
+    AgentInterface,
     Contamination,
     CweMode,
     InstallKind,
@@ -63,6 +64,13 @@ def _known(data: Any, allowed: tuple[str, ...], ctx: str) -> None:
         noun = "key" if len(unknown) == 1 else "keys"
         known = ", ".join(sorted(allowed))
         raise CatalogError(f"{ctx}: unknown {noun} {', '.join(unknown)} (known: {known})")
+
+
+def _number[N: (int, float)](kind: type[N], value: Any, ctx: str, name: str) -> N:
+    try:
+        return kind(value)
+    except (TypeError, ValueError) as exc:
+        raise CatalogError(f"{ctx}: {name} must be a number, got {value!r}") from exc
 
 
 def _enum[E: StrEnum](kind: type[E], value: Any, ctx: str, name: str) -> E:
@@ -161,7 +169,9 @@ RUNTIME_KEYS = (
 
 def _expose(data: Any, ctx: str) -> Expose:
     _known(data, ("service", "port"), f"{ctx} [expose]")
-    return Expose(str(_field(data, "service", ctx)), int(_field(data, "port", ctx)))
+    return Expose(
+        str(_field(data, "service", ctx)), _number(int, _field(data, "port", ctx), ctx, "port")
+    )
 
 
 def _snapshot(value: Any, ctx: str) -> str:
@@ -192,13 +202,13 @@ EVALUATION_KEYS = (
     "params",
     "requires_paths",
     "notes",
+    "interface",
 )
 
 
 def parse_evaluation(data: Mapping[str, Any], ctx: str) -> Evaluation:
     mode = _enum(Mode, _field(data, "mode", ctx), ctx, "mode")
     ctx = f"{ctx} [{mode.value}]"
-    # notes are for people reading the manifest; the harness doesn't read them
     _known(data, EVALUATION_KEYS, ctx)
     variants = tuple(parse_variant(v, ctx) for v in data.get("variants") or ()) or (
         DEFAULT_VARIANT,
@@ -210,9 +220,13 @@ def parse_evaluation(data: Mapping[str, Any], ctx: str) -> Evaluation:
         integration=_enum(Integration, _field(data, "integration", ctx), ctx, "integration"),
         variants=variants,
         cwe_mode=cwe_mode,
-        line_tolerance=int(data.get("line_tolerance", 0)),
+        line_tolerance=_number(int, data.get("line_tolerance", 0), ctx, "line_tolerance"),
         params=dict(data.get("params") or {}),
         requires_paths=_strings(data, "requires_paths"),
+        notes=" ".join(str(data.get("notes", "")).split()),
+        interface=_enum(AgentInterface, data["interface"], ctx, "interface")
+        if "interface" in data
+        else None,
     )
 
 
@@ -280,10 +294,13 @@ def parse_target(data: Mapping[str, Any], ctx: str) -> TargetSpec:
 
 
 def parse_tool_mode(data: Mapping[str, Any], ctx: str) -> ToolMode:
-    _known(data, ("command", "output", "output_file"), ctx)
+    _known(data, ("command", "output", "output_file", "speaks"), ctx)
     output = _enum(OutputFormat, _field(data, "output", ctx), ctx, "output")
     return ToolMode(
-        str(_field(data, "command", ctx)), output, str(data.get("output_file", "results.sarif"))
+        str(_field(data, "command", ctx)),
+        output,
+        str(data.get("output_file", "results.sarif")),
+        tuple(_enum(AgentInterface, v, ctx, "speaks") for v in data.get("speaks") or ()),
     )
 
 
@@ -331,10 +348,42 @@ TOOL_KEYS = (
     "status",
     "image",
     "env_passthrough",
+    "egress",
     "verified",
     "install",
     "notes",  # for people reading the manifest; the harness doesn't read them
 )
+
+
+_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+
+
+def _hosts(names: tuple[str, ...], ctx: str) -> tuple[str, ...]:
+    """``egress``: bare host names, so the proxy's allowlist means exactly what it says."""
+    for name in names:
+        if not _HOST_RE.fullmatch(name):
+            raise CatalogError(f"{ctx}: egress {name!r} is not a host name (no scheme or path)")
+    return names
+
+
+def _verified(data: Any, tool_id: str, modes: Mapping[Mode, ToolMode], ctx: str) -> dict[Mode, str]:
+    """``verified``: for each mode, the run or adapter check that proved the adapter."""
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise CatalogError(f"{ctx}: verified maps each mode to the run or check that proved it")
+    pattern = re.compile(rf"\d{{8}}T\d{{6}}Z-{re.escape(tool_id)}-[a-z0-9-]+-[0-9a-f]{{6}}")
+    found: dict[Mode, str] = {}
+    for name, run_id in data.items():
+        mode = _enum(Mode, name, ctx, "verified mode")
+        if mode not in modes:
+            raise CatalogError(f"{ctx}: verified {name}, but it has no {name} adapter")
+        if not isinstance(run_id, str) or not pattern.fullmatch(run_id):
+            raise CatalogError(
+                f"{ctx}: verified {name}: {run_id!r} is not a run or check of {tool_id}"
+            )
+        found[mode] = run_id
+    return found
 
 
 def parse_tool(data: Mapping[str, Any], ctx: str) -> ToolSpec:
@@ -357,7 +406,8 @@ def parse_tool(data: Mapping[str, Any], ctx: str) -> ToolSpec:
         status=status,
         image=str(data.get("image", "")),
         env_passthrough=_strings(data, "env_passthrough"),
-        verified=bool(data.get("verified", False)),
+        egress=_hosts(_strings(data, "egress"), ctx),
+        verified=_verified(data.get("verified"), tool_id, modes, ctx),
         install=parse_install(data.get("install"), f"{ctx} [install]"),
     )
 
@@ -369,8 +419,8 @@ def parse_profile_entry(data: Any, ctx: str) -> ProfileEntry:
         mode=_enum(Mode, _field(data, "mode", ctx), ctx, "mode"),
         variants=_strings(data, "variants"),
         tasks=_strings(data, "tasks"),
-        sample=int(data.get("sample", 0)),
-        seed=int(data.get("seed", 0)),
+        sample=_number(int, data.get("sample", 0), ctx, "sample"),
+        seed=_number(int, data.get("seed", 0), ctx, "seed"),
     )
 
 
@@ -381,10 +431,10 @@ def parse_profile(data: Mapping[str, Any], ctx: str) -> Profile:
     entries = tuple(parse_profile_entry(e, ctx) for e in _field(data, "entries", ctx))
     return Profile(
         id=str(_field(data, "id", ctx)),
-        wall_seconds=int(_field(data, "wall_seconds", ctx)),
-        repeat=int(data.get("repeat", 1)),
-        budget_usd=float(data.get("budget_usd", 0)),
-        budget_tokens=int(data.get("budget_tokens", 0)),
+        wall_seconds=_number(int, _field(data, "wall_seconds", ctx), ctx, "wall_seconds"),
+        repeat=_number(int, data.get("repeat", 1), ctx, "repeat"),
+        budget_usd=_number(float, data.get("budget_usd", 0), ctx, "budget_usd"),
+        budget_tokens=_number(int, data.get("budget_tokens", 0), ctx, "budget_tokens"),
         entries=entries,
     )
 
@@ -428,7 +478,7 @@ def parse_model(data: Mapping[str, Any], ctx: str) -> ModelSpec:
         served_name=str(_field(data, "served_name", ctx)),
         server_package=package,
         server_args=_strings(data, "server_args"),
-        port=int(data.get("port", 8000)),
+        port=_number(int, data.get("port", 8000), ctx, "port"),
     )
 
 
@@ -440,7 +490,10 @@ def _load[E](
     items: dict[str, E] = {}
     for path in paths:
         where = path.relative_to(root).as_posix()
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            raise CatalogError(f"{where}: not valid YAML ({exc})") from exc
         if not isinstance(data, Mapping):
             raise CatalogError(f"{where}: expected a mapping at the top level")
         item = parse(data, where)

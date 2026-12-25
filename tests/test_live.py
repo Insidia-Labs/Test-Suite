@@ -74,6 +74,7 @@ def test_start_writes_isolated_compose_and_checks_egress(
     assert any(c[:2] == ["docker", "run"] and "ibench-test_default" in c for c in docker.calls)
     live.stop(target, docker)
     assert "down" in docker.calls[-1]
+    assert docker.calls[-1][-2:] == ["--rmi", "local"]  # images built for this run go too
 
 
 def test_start_stops_and_refuses_when_egress_is_open(

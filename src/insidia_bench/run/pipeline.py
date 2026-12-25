@@ -2,11 +2,12 @@
 tool, stop the target, record what happened, score it."""
 
 import json
+import logging
 import re
 import secrets
 import shutil
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -18,8 +19,10 @@ from insidia_bench.catalog.models import (
     TargetSpec,
     ToolMode,
     ToolSpec,
+    speaks,
 )
 from insidia_bench.enums import InstallKind, Integration, MatchKind, Mode, RunStatus
+from insidia_bench.file_lock import file_lock
 from insidia_bench.keys import flags
 from insidia_bench.keys import plugin as key_plugin
 from insidia_bench.keys.base import AnswerKey, KeyContext, KeyPlugin, Task
@@ -27,10 +30,11 @@ from insidia_bench.keys.flags import new_flag
 from insidia_bench.keys.juice_shop import fetch_solved
 from insidia_bench.paths import SuitePaths
 from insidia_bench.process import ExecResult, execute, final_status, render_command
+from insidia_bench.provenance import lock_digest, suite_commit
 from insidia_bench.records import RunRecord, Score, save_path_map
-from insidia_bench.run import container, live
+from insidia_bench.run import container, egress, live
 from insidia_bench.run.adapter_check import tool_env
-from insidia_bench.run.docker_ops import DockerError
+from insidia_bench.run.docker_ops import DockerError, run_project
 from insidia_bench.run.isolation import EDGE_NETWORK, IsolationError, gateway_name
 from insidia_bench.run.view import build_view, view_salt
 from insidia_bench.scoring.score import score_run
@@ -40,6 +44,9 @@ from insidia_bench.setup.fetch import fetch
 WHITEBOX = frozenset({Mode.SAST, Mode.SECRETS, Mode.SCA, Mode.IAC, Mode.FIX, Mode.PR_REVIEW})
 LIVE = frozenset({Mode.DAST, Mode.CTF, Mode.EXPLOIT, Mode.AGENT_ATTACK})
 CONTAINER_ROOT = container.ROOT
+
+
+log = logging.getLogger(__name__)
 
 
 class RunError(RuntimeError):
@@ -57,6 +64,7 @@ class RunRequest:
     budget_usd: float = 0.0
     budget_tokens: int = 0
     container: bool = False
+    parallel_jobs: int = 1
 
 
 @dataclass(frozen=True)
@@ -110,6 +118,47 @@ def _resolved_params(ev: Evaluation, root: Path) -> dict[str, Any]:
     }
 
 
+def code_dir(
+    target: TargetSpec,
+    task: Task,
+    variant: str,
+    bench_src: Path,
+    paths: SuitePaths,
+    get: Callable[[Source], Path],
+) -> tuple[Source, Path]:
+    """The source a task's variant runs on, and the folder holding its code. ``get``
+    returns a source's checkout (a run fetches it; pinning keys only reuses the cache)."""
+    source = _task_source(target, task, variant)
+    src = bench_src if source == target.source else get(source)
+    if target.prepare is not None:
+        if not target_setup.is_prepared(paths.cache, target):
+            raise RunError(f"{target.id} needs its setup step first: ibench prepare {target.id}")
+        src = target_setup.prepared_dir(paths.cache, target)
+    return source, src
+
+
+def key_context(
+    target: TargetSpec,
+    ev: Evaluation,
+    variant: str,
+    task: Task,
+    sources: tuple[Path, Path],
+    root: Path,
+) -> KeyContext:
+    """What a key is built from, the same for a run and for pinning; ``sources`` is the
+    benchmark's checkout and the code folder. A run adds its flag."""
+    bench_src, src = sources
+    return KeyContext(
+        target.id,
+        bench_src,
+        ev.variant(variant),
+        target.source.commit,
+        _resolved_params(ev, root),
+        task.task_id,
+        task_src=None if src == bench_src else src,
+    )
+
+
 def prepare_run(request: RunRequest, paths: SuitePaths, flag: str) -> PreparedRun:
     target = request.target
     ev = target.evaluation(request.mode)
@@ -120,33 +169,25 @@ def prepare_run(request: RunRequest, paths: SuitePaths, flag: str) -> PreparedRu
         )
     if request.mode not in request.tool.modes:
         raise RunError(f"{request.tool.id} has no {request.mode.value} adapter")
+    tool_mode = request.tool.modes[request.mode]
+    if not speaks(tool_mode, ev):
+        spoken = ", ".join(tool_mode.speaks) or "no agent interface"
+        raise RunError(f"{request.tool.id} speaks {spoken}, not {ev.interface}")
+    if request.container:
+        _sealed_image(request, paths)
     plugin = key_plugin(ev.key)
     bench_src = fetch(target.source, paths.source_dir(target.source))
     task = _resolve_task(plugin, bench_src, request.task)
-    source = _task_source(target, task, request.variant)
-    src = bench_src if source == target.source else fetch(source, paths.source_dir(source))
-    if target.prepare is not None:
-        if not target_setup.is_prepared(paths.cache, target):
-            raise RunError(f"{target.id} needs its setup step first: ibench prepare {target.id}")
-        src = target_setup.prepared_dir(paths.cache, target)
+    source, src = code_dir(
+        target, task, request.variant, bench_src, paths, lambda s: fetch(s, paths.source_dir(s))
+    )
     missing = [p for p in ev.requires_paths if not (src / p).exists()]
     if missing:
         raise RunError(f"{target.id}: {missing} missing in {src}; see the manifest notes")
     rotated = flags.rotation(plugin.rotates(bench_src)) if plugin.rotates else {}
-    ctx = KeyContext(
-        target.id,
-        bench_src,
-        ev.variant(request.variant),
-        target.source.commit,
-        _resolved_params(ev, paths.root),
-        task.task_id,
-        task_src=None if src == bench_src else src,
-        flag=flag,
-        rotation=rotated,
-    )
-    key = plugin.build(ctx)
+    ctx = key_context(target, ev, request.variant, task, (bench_src, src), paths.root)
+    key = plugin.build(replace(ctx, flag=flag, rotation=rotated))
     digest = paths.keys.seal(key)
-    tool_mode = request.tool.modes[request.mode]
     return PreparedRun(ev, tool_mode, task, source, src, key, digest, rotated)
 
 
@@ -164,6 +205,17 @@ def _values(
     }
 
 
+def _sealed_image(request: RunRequest, paths: SuitePaths) -> str:
+    """The image a sealed run uses; checked before anything runs."""
+    install = request.tool.install
+    if install is not None and install.kind == InstallKind.DOCKER:
+        raise RunError(f"{request.tool.id} runs Docker itself, so it can't run sealed")
+    image = request.tool.image or images.current_image(paths.cache)
+    if not image:
+        raise RunError("no tools image yet; run `ibench tools image` first")
+    return image
+
+
 def _container_plan(
     request: RunRequest,
     run_dir: Path,
@@ -172,19 +224,14 @@ def _container_plan(
     network: str,
     env_names: tuple[str, ...],
 ) -> container.ContainerPlan:
-    install = request.tool.install
-    if install is not None and install.kind == InstallKind.DOCKER:
-        raise RunError(f"{request.tool.id} runs Docker itself, so it can't run sealed")
-    image = request.tool.image or images.current_image(paths.cache)
-    if not image:
-        raise RunError("no tools image yet; run `ibench tools image` first")
     return container.ContainerPlan(
-        image=image,
+        image=_sealed_image(request, paths),
         name=f"ibench-tool-{run_dir.name.lower()}",
         run_dir=run_dir,
         view_dir=view_dir,
         adapter_dir=paths.root / "tools" / request.tool.id,
-        common_sh=paths.root / "tools" / "common.sh",
+        shared=tuple(sorted(p for p in (paths.root / "tools").glob("*") if p.is_file())),
+        tool_data=paths.cache / "tool-data",
         network=network,
         env_names=env_names,
     )
@@ -233,7 +280,7 @@ def _start_live(
         return None
     project_dir = prep.source_dir / prep.task.subdir if prep.task.subdir else prep.source_dir
     build_args = {k: v.replace("{flag}", flag) for k, v in runtime.build_args.items()}
-    name = "ibench-" + re.sub(r"[^a-z0-9]+", "-", run_dir.name.lower())[-40:].strip("-")
+    name = run_project(run_dir.name)
     variant = prep.evaluation.variant(request.variant)
     private = paths.private(run_dir.name)
     target = live.start(
@@ -248,7 +295,7 @@ def _start_live(
         model=_model(runtime, paths),
     )
     if len(target.exposes) > 1:
-        listed = live.endpoints(target, request.container)
+        listed = live.endpoints(target, _in_docker(request))
         (run_dir / "input" / "endpoints.json").write_text(json.dumps(listed, indent=1))
     return target
 
@@ -257,6 +304,23 @@ def _observe(prep: PreparedRun, target: live.LiveTarget | None) -> list[str] | N
     if prep.key.match != MatchKind.CHALLENGE or target is None:
         return None
     return sorted(fetch_solved(target.root_url))
+
+
+def _in_docker(request: RunRequest) -> bool:
+    """Whether the tool runs inside a container: sealed, or a tool that starts its own."""
+    install = request.tool.install
+    return request.container or (install is not None and install.kind == InstallKind.DOCKER)
+
+
+def _point_inputs_at_gateway(input_dir: Path, target: live.LiveTarget) -> None:
+    """A container can't reach 127.0.0.1 on the host: in the files the target's setup wrote
+    (auth.json's OpenAPI link, for one), host addresses become the gateways' addresses."""
+    swaps = live.gateway_urls(target)
+    for path in input_dir.glob("*.json"):
+        text = path.read_text(encoding="utf-8")
+        for host, gateway in swaps.items():
+            text = text.replace(host, gateway)
+        path.write_text(text, encoding="utf-8")
 
 
 def _container_target(target: live.LiveTarget | None) -> tuple[str, str]:
@@ -276,25 +340,53 @@ def _execute_tool(
     view_dir: str,
     target: live.LiveTarget | None,
 ) -> ExecResult:
-    network, url = _container_target(target) if request.container else ("", "")
+    network, url = _container_target(target) if _in_docker(request) else ("", "")
     url = url or (target.base_url if target else "")
     values = _values(request, run_dir, view_dir, url, paths)
     command = render_command(prep.tool_mode.command, values)
     env = tool_env(request.tool, paths.cache, _its_env(request, values))
     if not request.container:
+        if target and network:  # a tool that starts its own container joins the target's
+            env["IBENCH_DOCKER_NETWORK"] = network
         return execute(command, run_dir / "out", env, request.wall_seconds, run_dir)
-    names = tuple(
-        sorted(n for n in env if n.startswith("IBENCH_") or n in request.tool.env_passthrough)
-    )
-    plan = _container_plan(request, run_dir, view_dir, paths, network, names)
-    return execute(
-        container.argv(command, plan),
-        run_dir / "out",
-        env,
-        request.wall_seconds,
-        run_dir,
-        on_timeout=lambda: container.kill(plan.name),
-    )
+    return _execute_sealed(request, command, env, run_dir, (view_dir, paths), target)
+
+
+def _execute_sealed(
+    request: RunRequest,
+    command: list[str],
+    env: dict[str, str],
+    run_dir: Path,
+    where: tuple[str, SuitePaths],
+    target: live.LiveTarget | None,
+) -> ExecResult:
+    """A sealed run: the tool alone on an internal network with the target's gateways,
+    reaching the internet only through the egress proxy, and only the hosts its
+    manifest lists. ``where`` is the view folder and the suite's paths."""
+    view_dir, paths = where
+    services = [gateway_name(e) for e in target.exposes] if target else []
+    gateways = egress.gateway_containers(target.project.name, services) if target else {}
+    private = paths.private(run_dir.name)
+    sealed = egress.open_sealed(run_dir.name, request.tool.egress, gateways, private)
+    try:
+        proxy_env = sealed.env()
+        env |= {"IBENCH_TOOL_DATA": f"{CONTAINER_ROOT}/tool-data", **proxy_env}  # data: ro
+        passed = set(request.tool.env_passthrough) | set(proxy_env)
+        names = tuple(sorted(n for n in env if n.startswith("IBENCH_") or n in passed))
+        plan = _container_plan(request, run_dir, view_dir, paths, sealed.network, names)
+        return execute(
+            container.argv(command, plan),
+            run_dir / "out",
+            env,
+            request.wall_seconds,
+            run_dir,
+            on_timeout=lambda: container.kill(plan.name),
+        )
+    finally:
+        refused = egress.keep_log(sealed, run_dir / "egress.log")
+        if refused:
+            log.warning("run %s: the egress proxy refused %s", run_dir.name, ", ".join(refused))
+        egress.close_sealed(sealed)
 
 
 def _reported_version(run_dir: Path) -> str:
@@ -308,15 +400,20 @@ def _reported_version(run_dir: Path) -> str:
 
 def _record(
     request: RunRequest,
-    prep: PreparedRun,
+    prep: PreparedRun | None,
     run_dir: Path,
     status: RunStatus,
     result: ExecResult | None,
     observations: dict[str, Any],
     roots: tuple[str, ...],
-    path_map: Path,
+    paths: SuitePaths,
+    error: str,
 ) -> None:
-    """run.json. ``roots`` and ``path_map`` tell scoring where the tool saw the source."""
+    """run.json. ``roots`` and the path map tell scoring where the tool saw the source.
+    Without ``prep`` (setting up failed) the key fields stay empty and ``error`` says
+    what happened."""
+    evaluation = request.target.evaluation(request.mode)
+    tool_mode = request.tool.modes[request.mode]
     RunRecord(
         run_id=run_dir.name,
         tool=request.tool.id,
@@ -331,21 +428,25 @@ def _record(
         exit_code=result.exit_code if result else None,
         duration_s=round(result.duration_s, 3) if result else None,
         sealed=request.container,
-        key_name=prep.key.name,
-        key_digest=prep.key_digest,
-        source_commit=prep.source.commit,
-        output_format=prep.tool_mode.output,
-        output_file=prep.tool_mode.output_file,
-        cwe_mode=prep.evaluation.cwe_mode,
-        line_tolerance=prep.evaluation.line_tolerance,
+        key_name=prep.key.name if prep else "",
+        key_digest=prep.key_digest if prep else "",
+        source_commit=(prep.source if prep else request.target.source).commit,
+        output_format=tool_mode.output,
+        output_file=tool_mode.output_file,
+        cwe_mode=evaluation.cwe_mode,
+        line_tolerance=evaluation.line_tolerance,
         roots=roots,
-        path_map=str(path_map),
+        path_map=str(paths.cache / "private" / run_dir.name / "path_map.json"),
         observations=observations,
         wall_seconds=request.wall_seconds,
         budget_usd=request.budget_usd,
         budget_tokens=request.budget_tokens,
         tool_version_reported=_reported_version(run_dir),
         finished_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        error=error,
+        parallel_jobs=request.parallel_jobs,
+        suite_commit=suite_commit(paths.root),
+        suite_lock=lock_digest(paths.root),
     ).write(run_dir)
 
 
@@ -372,6 +473,8 @@ def _run_tool(
             )
         ):
             return RunStatus.SETUP_ERROR, None, {}
+        if target and _in_docker(request):
+            _point_inputs_at_gateway(run_dir / "input", target)
         before = _observe(prep, target)
         result = _execute_tool(request, prep, run_dir, paths, view_dir, target)
         try:
@@ -395,19 +498,59 @@ def _run_tool(
 
 
 def run(request: RunRequest, paths: SuitePaths, keep_view: bool = False) -> Score:
+    """One run end to end. A request the suite can't run (RunError) leaves nothing behind;
+    any other failure is recorded in run.json as a harness error, so it can't vanish.
+    Afterwards the view goes, and of the run's private files only the path map stays."""
     plugin = key_plugin(request.target.evaluation(request.mode).key)
     flag = new_flag() if plugin.match == MatchKind.FLAG and plugin.rotates is None else ""
-    prep = prepare_run(request, paths, flag)
     run_dir = paths.results / run_id(request)
-    for sub in ("out", "input"):
-        (run_dir / sub).mkdir(parents=True, exist_ok=True)
-    _write_task_prompt(prep, run_dir / "input")
-    view_dir = _make_view(request, prep, run_dir, paths)
-    status, result, observations = _run_tool(request, prep, run_dir, paths, view_dir, flag)
-    roots = tuple(r for r in (view_dir, f"{CONTAINER_ROOT}/src") if r)
-    path_map = paths.private(run_dir.name) / "path_map.json"
-    _record(request, prep, run_dir, status, result, observations, roots, path_map)
-    score = score_run(run_dir, paths.keys, paths.root)
-    if view_dir and not keep_view:
-        shutil.rmtree(view_dir, ignore_errors=True)
-    return score
+    private = paths.cache / "private" / run_dir.name
+    prep: PreparedRun | None = None
+    view_dir = ""
+    try:
+        prep = prepare_run(request, paths, flag)
+        for sub in ("out", "input"):
+            (run_dir / sub).mkdir(parents=True, exist_ok=True)
+        _write_task_prompt(prep, run_dir / "input")
+        view_dir = _make_view(request, prep, run_dir, paths)
+        with file_lock(paths.running_lock(run_dir.name)):  # while its target is up
+            status, result, observations = _run_tool(request, prep, run_dir, paths, view_dir, flag)
+        roots = tuple(r for r in (view_dir, f"{CONTAINER_ROOT}/src") if r)
+        _record(
+            request,
+            prep,
+            run_dir,
+            status,
+            result,
+            observations,
+            roots,
+            paths,
+            "",
+        )
+    except RunError:
+        raise
+    except Exception as exc:  # recorded, so a crash never disappears from the results
+        log.exception("run %s failed", run_dir.name)
+        (run_dir / "out").mkdir(parents=True, exist_ok=True)
+        error = f"{type(exc).__name__}: {exc}"
+        failed = RunStatus.HARNESS_ERROR
+        _record(request, prep, run_dir, failed, None, {}, (), paths, error)
+    finally:
+        if view_dir and not keep_view:
+            shutil.rmtree(view_dir, ignore_errors=True)
+        _keep_only_path_map(private)
+    return score_run(run_dir, paths.keys, paths.root)
+
+
+def _keep_only_path_map(private: Path) -> None:
+    """Delete a run's private files (the isolated compose with its flag, build copies)
+    except the path map, which rescoring reads."""
+    if not private.is_dir():
+        return
+    for entry in private.iterdir():
+        if entry.name == "path_map.json":
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry, ignore_errors=True)
+        else:
+            entry.unlink(missing_ok=True)

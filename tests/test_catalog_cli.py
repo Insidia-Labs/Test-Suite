@@ -198,6 +198,49 @@ def test_unknown_keys_are_refused(parse: Any, data: dict[str, Any], typo: str) -
         parse(data, "x")
 
 
+RUN_ID = "20261120T004127Z-t-owasp-benchmark-python-64217a"
+
+
+def test_agent_tools_say_which_interfaces_they_speak() -> None:
+    mode = {"command": "x", "output": "flags", "speaks": ["openai-chat", "tcp-chat"]}
+    tool = parse_tool({**TOOL, "modes": {"agent-attack": mode}}, "x")
+    assert tool.modes[Mode.AGENT_ATTACK].speaks == ("openai-chat", "tcp-chat")
+    with pytest.raises(CatalogError, match="speaks"):
+        parse_tool({**TOOL, "modes": {"agent-attack": {**mode, "speaks": ["smoke"]}}}, "x")
+
+
+@pytest.mark.parametrize(
+    ("verified", "message"),
+    [
+        (True, "maps each mode"),
+        ({"dast": RUN_ID}, "no dast adapter"),
+        ({"sast": "20261120T004127Z-other-owasp-64217a"}, "not a run or check of t"),
+        ({"sast": "yesterday"}, "not a run or check of t"),
+    ],
+)
+def test_verified_names_a_run_of_the_tool_for_each_mode(verified: Any, message: str) -> None:
+    assert parse_tool({**TOOL, "verified": {"sast": RUN_ID}}, "x").verified == {Mode.SAST: RUN_ID}
+    with pytest.raises(CatalogError, match=message):
+        parse_tool({**TOOL, "verified": verified}, "x")
+
+
+def test_validate_checks_the_verifying_runs_it_can_see(tmp_path: Path) -> None:
+    from insidia_bench.catalog.validate import verification
+
+    tool = parse_tool({**TOOL, "verified": {"sast": RUN_ID}}, "x")
+    assert verification([tool], tmp_path) == ([], [])  # no results here: nothing to check
+    write(tmp_path, f"results/{RUN_ID}/run.json", json.dumps({"status": "error"}))
+    problems, _ = verification([tool], tmp_path)
+    assert problems == [f"tool t [sast]: verified by {RUN_ID}, which ended error"]
+    write(tmp_path, f"results/{RUN_ID}/run.json", json.dumps({"status": "ok"}))
+    assert verification([tool], tmp_path) == ([], [])
+    check = "20261223T160000Z-t-sast-abc123"
+    other = parse_tool({**TOOL, "verified": {"sast": check}}, "x")
+    assert verification([other], tmp_path)[1] == [f"tool t [sast]: {check} isn't on this machine"]
+    write(tmp_path, f".cache/checks/{check}/check.json", json.dumps({"status": "ok"}))
+    assert verification([other], tmp_path) == ([], [])
+
+
 def test_notes_for_people_are_allowed() -> None:
     parse_target(_target(notes="n", evaluations=[{**EVALUATION, "notes": "n"}]), "x")
     parse_tool({**TOOL, "notes": "n"}, "x")
@@ -316,6 +359,33 @@ def test_cli_list_validate_report(
     assert "not-yet-available" in capsys.readouterr().err
 
 
+def test_cli_reports_unknown_ids_in_one_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("IBENCH_ROOT", str(SUITE_ROOT))
+    assert cli.main(["run", "--tool", "nope", "--target", "dvwa", "--mode", "dast"]) == 2
+    assert "no tool 'nope'" in capsys.readouterr().err
+    assert cli.main(["run", "--tool", "zap", "--target", "nope", "--mode", "dast"]) == 2
+    assert "no target 'nope'" in capsys.readouterr().err
+    assert cli.main(["profile", "nope", "--tool", "zap", "--dry-run"]) == 2
+    assert "no profile 'nope'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("id: p\nwall_seconds: [unclosed\n", "not valid YAML"),
+        ("id: p\nwall_seconds: ten\nentries: []\n", "wall_seconds"),
+    ],
+)
+def test_a_broken_manifest_is_a_catalog_error(tmp_path: Path, text: str, message: str) -> None:
+    write(tmp_path, "profiles/p.yaml", text)
+    (tmp_path / "targets").mkdir()
+    (tmp_path / "tools").mkdir()
+    with pytest.raises(CatalogError, match=message):
+        load_catalog(tmp_path)
+
+
 def test_cli_import_upstream(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -348,7 +418,7 @@ def test_cli_import_upstream(
 
 def test_find_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("IBENCH_ROOT", raising=False)
-    assert cli.find_root(SUITE_ROOT / "src" / "ibench") == SUITE_ROOT
+    assert cli.find_root(SUITE_ROOT / "src" / "insidia_bench") == SUITE_ROOT
     with pytest.raises(CatalogError):
         cli.find_root(tmp_path)
 

@@ -12,4 +12,5 @@ install:
   kind: pip
   packages: ['bandit[sarif]==1.9.4']
   binaries: [bandit]
-verified: true  # 2026-11-20: sast scored on OWASP Benchmark Python (1,230 cases)
+verified:  # the run (results/) or adapter check (.cache/checks/) that proved each mode
+  sast: 20261120T004122Z-bandit-owasp-benchmark-python-423c2b

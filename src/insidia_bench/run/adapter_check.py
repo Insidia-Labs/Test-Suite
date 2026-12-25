@@ -1,18 +1,21 @@
 """Check that an adapter works: run it once against a folder or URL and parse its output.
 
-Nothing is scored. This is what ``verified: true`` in a tool manifest means: the
-adapter ran end to end with the pinned tool and wrote output the scorer can read.
+Nothing is scored. A check, or a scored run, is what a tool manifest's ``verified``
+names for each mode: the adapter ran end to end with the pinned tool and wrote output
+the scorer can read. Each check records how it ended in its folder's check.json.
 """
 
+import json
 import os
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from insidia_bench.catalog.models import ToolSpec
+from insidia_bench.catalog.models import ToolMode, ToolSpec
 from insidia_bench.enums import InstallKind, Mode, OutputFormat, RunStatus
-from insidia_bench.process import clean_env, execute, final_status, render_command
+from insidia_bench.process import ExecResult, clean_env, execute, final_status, render_command
+from insidia_bench.provenance import suite_commit
 from insidia_bench.scoring.findings import FindingsError, load_findings
 from insidia_bench.setup.tools import bin_dir
 
@@ -27,11 +30,20 @@ class CheckResult:
     reported_version: str
     detail: str = ""
 
+    @property
+    def check_id(self) -> str:
+        """What a tool manifest's ``verified`` names: the check's folder in .cache/checks."""
+        return self.out_dir.parent.name
+
 
 def tool_env(tool: ToolSpec, cache: Path, extra: dict[str, str]) -> dict[str, str]:
-    """The adapter's environment: scrubbed, with the suite's tools first on PATH."""
+    """The adapter's environment: scrubbed, with the suite's tools first on PATH and the
+    folder for pinned tool data in IBENCH_TOOL_DATA."""
     env = clean_env(tool.env_passthrough, extra)
     env["PATH"] = str(bin_dir(cache)) + os.pathsep + env.get("PATH", "")
+    data = cache / "tool-data"  # rules and databases adapters pin (never answers)
+    data.mkdir(parents=True, exist_ok=True)
+    env["IBENCH_TOOL_DATA"] = str(data)
     if tool.install is not None and tool.install.kind == InstallKind.DOCKER:
         env["IBENCH_TOOL_IMAGE"] = tool.install.image  # the one place its digest is pinned
     return env
@@ -60,6 +72,23 @@ def check(
     }
     env = tool_env(tool, root / ".cache", {f"IBENCH_{k.upper()}": v for k, v in values.items()})
     result = execute(render_command(tool_mode.command, values), out_dir, env, timeout_s, work)
+    checked = _outcome(result, tool_mode, work)
+    record = {
+        "tool": tool.id,
+        "mode": mode.value,
+        "status": checked.status,
+        "findings": checked.findings,
+        "tool_version": tool.version,
+        "tool_version_reported": checked.reported_version,
+        "suite_commit": suite_commit(root),
+        "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    (work / "check.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
+    return checked
+
+
+def _outcome(result: ExecResult, tool_mode: ToolMode, work: Path) -> CheckResult:
+    out_dir = work / "out"
     output = out_dir / tool_mode.output_file if tool_mode.output in SCORED_FORMATS else None
     status = final_status(result, output)
     version = _read_version(out_dir)

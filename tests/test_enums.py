@@ -32,7 +32,7 @@ from insidia_bench.keys.base import AnswerKey, Case, Location, digest
                 "incomplete",
             },
         ),
-        (enums.MatchKind, {"token", "location", "flag", "challenge"}),
+        (enums.MatchKind, {"token", "location", "flag", "challenge", "advisory"}),
         (enums.SourceKind, {"git", "archive"}),
         (enums.InstallKind, {"archive", "binary", "pip", "docker"}),
         (enums.ToolStatus, {"available", "not-yet-available"}),
@@ -41,7 +41,7 @@ from insidia_bench.keys.base import AnswerKey, Case, Location, digest
         (enums.ViewRename, {"", "opaque"}),
         (enums.Verdict, {"real", "not-real"}),
         (enums.ScoreGrouping, {"capability", "level", "target"}),
-        (enums.PinKind, {"git", "archive", "image", "pypi", "apt-snapshot", "hf-model"}),
+        (enums.PinKind, {"git", "archive", "file", "image", "pypi", "apt-snapshot", "hf-model"}),
         (enums.PinStatus, {"ok", "missing", "error"}),
     ],
 )

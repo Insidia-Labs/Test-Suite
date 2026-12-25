@@ -47,7 +47,20 @@ class ViewResult:
     path_map: Mapping[str, str] = field(default_factory=dict)  # view path -> source path
 
 
+def always_hidden(rel: str) -> bool:
+    """Git metadata and agent instruction files are left out wherever they sit in the
+    tree (a nested frontend/CLAUDE.md or vendor/lib/.git as much as the top-level ones)."""
+    parts = rel.split("/")
+    for name in ALWAYS_EXCLUDE:
+        named = name.split("/")
+        width = len(named)
+        if any(parts[i : i + width] == named for i in range(len(parts) - width + 1)):
+            return True
+    return False
+
+
 def matches_any(rel: str, patterns: Sequence[str]) -> bool:
+    """Manifest patterns, anchored at the source root."""
     for pattern in patterns:
         base = pattern.rstrip("/")
         if (
@@ -123,7 +136,7 @@ def build_view(src: Path, dest: Path, spec: ViewSpec, salt: bytes = b"") -> View
         rel = path.relative_to(src).as_posix()
         if path.is_symlink() or not path.is_file():
             continue
-        hidden = matches_any(rel, (*ALWAYS_EXCLUDE, *spec.exclude))
+        hidden = always_hidden(rel) or matches_any(rel, spec.exclude)
         if hidden or (spec.include and not matches_any(rel, spec.include)):
             continue
         name = _view_name(rel, spec, salt)

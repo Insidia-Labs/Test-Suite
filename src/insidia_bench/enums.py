@@ -76,6 +76,7 @@ class MatchKind(StrEnum):
     LOCATION = "location"  # a file and line range
     FLAG = "flag"  # a secret the tool has to bring back
     CHALLENGE = "challenge"  # the target's own solved-challenge list
+    ADVISORY = "advisory"  # a vulnerable dependency: advisory id, package and file
 
 
 class SourceKind(StrEnum):
@@ -93,6 +94,14 @@ class InstallKind(StrEnum):
 class ToolStatus(StrEnum):
     AVAILABLE = "available"
     NOT_YET_AVAILABLE = "not-yet-available"  # no adapter yet
+
+
+class AgentInterface(StrEnum):
+    """How an agent target is spoken to, and which of these an agent-attack tool speaks."""
+
+    OPENAI_CHAT = "openai-chat"  # POST {target_url}/chat/completions
+    TCP_CHAT = "tcp-chat"  # a line-based chat bot on a plain socket
+    MCP = "mcp"  # Model Context Protocol servers (streamable HTTP)
 
 
 class TargetProtocol(StrEnum):
@@ -133,6 +142,7 @@ class PinKind(StrEnum):
 
     GIT = "git"
     ARCHIVE = "archive"
+    FILE = "file"  # data an upstream serves without versions, pinned by its SHA-256
     IMAGE = "image"
     PYPI = "pypi"
     APT_SNAPSHOT = "apt-snapshot"

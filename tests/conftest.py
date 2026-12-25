@@ -14,6 +14,7 @@ SUITE_ROOT = Path(__file__).resolve().parents[1]
 
 
 RUN_DEFAULTS: dict[str, Any] = {
+    "schema": 2,
     "run_id": "run1",
     "tool": "fake",
     "tool_version": "1",
@@ -42,6 +43,10 @@ RUN_DEFAULTS: dict[str, Any] = {
     "budget_tokens": 0,
     "tool_version_reported": "",
     "finished_at": "2026-12-21T00:00:00+00:00",
+    "error": "",
+    "parallel_jobs": 1,
+    "suite_commit": "",
+    "suite_lock": "",
 }
 
 

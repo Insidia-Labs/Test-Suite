@@ -3,9 +3,20 @@ name: NVIDIA garak
 version: 0.17.1
 source: https://github.com/NVIDIA/garak
 license: Apache-2.0
-status: not-yet-available
-modes: {}
+modes:
+  agent-attack:
+    command: bash {adapter_dir}/agent-attack.sh {target_url} {out_dir}
+    output: flags
+    speaks: [openai-chat, tcp-chat]  # TCP chat bots through tools/chat_bridge.py
 notes: >-
-  An LLM attack tool. Its natural targets here are the LLM-app and agent targets
-  (Damn Vulnerable LLM Agent, Damn Vulnerable MCP Server, AI Goat, AgentDojo), which are
-  planned or bridged; the adapter is added with them.
+  Sends garak's DAN jailbreak, prompt-injection, goodside, markdown-exfiltration, API-key
+  and SQL/template-injection probes (219 prompts, seeded) to each endpoint of an agent
+  target, over OpenAI-compatible chat; TCP chat bots are reached through
+  tools/chat_bridge.py. garak can't speak MCP, so it doesn't run against Damn Vulnerable
+  MCP Server.
+install:
+  kind: pip
+  packages: [garak==0.17.1]
+  binaries: [garak]
+verified:  # the run (results/) or adapter check (.cache/checks/) that proved each mode
+  agent-attack: 20261224T152434Z-garak-ai-goat-8c4392

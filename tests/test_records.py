@@ -21,3 +21,14 @@ def test_load_run_parses_enums(tmp_path: Path) -> None:
     run = load_run(tmp_path)
     assert run.status is RunStatus.TARGET_ERROR and run.mode is Mode.DAST
     assert run.roots == ("/view",)
+
+
+def test_a_run_json_written_before_versions_were_recorded_still_loads(tmp_path: Path) -> None:
+    fields = json.loads(run_json())
+    for added in ("schema", "error", "parallel_jobs", "suite_commit", "suite_lock"):
+        del fields[added]
+    write(tmp_path, "run.json", json.dumps(fields))
+    run = load_run(tmp_path)
+    assert run.error == "" and run.suite_commit == "" and run.parallel_jobs == 1
+    run.write(tmp_path)  # written back in today's format, which says so
+    assert json.loads((tmp_path / "run.json").read_text())["schema"] == 2

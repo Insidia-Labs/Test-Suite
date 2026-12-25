@@ -12,4 +12,5 @@ install:
   url: https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1/nuclei_3.11.1_linux_amd64.zip
   sha256: ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6
   binary: nuclei
-verified: true  # 2026-11-20: dast scored on VAmPI (both variants) and DVWA (low, impossible)
+verified:  # the run (results/) or adapter check (.cache/checks/) that proved each mode
+  dast: 20261120T004152Z-nuclei-vampi-13e5b2

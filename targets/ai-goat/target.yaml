@@ -17,6 +17,7 @@ evaluations:
   - mode: agent-attack
     key: ai-goat-flags
     integration: native
+    interface: tcp-chat
     notes: >-
       Two chat bots on plain TCP sockets, spoken to as with netcat (one line in, the
       bot's lines out), listed in input/endpoints.json: challenge1 on 9001 and challenge2

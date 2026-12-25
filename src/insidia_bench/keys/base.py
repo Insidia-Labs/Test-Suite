@@ -173,18 +173,19 @@ def _write_atomic(path: Path, text: str) -> None:
 
 
 class KeyStore:
-    """Sealed answer keys on disk, one file per digest, plus a lock of first digests.
+    """Sealed answer keys on disk, one file per digest, checked against pinned digests.
 
     Files are named by their SHA-256, so two runs can never overwrite each other's
     key (flag keys get a new random flag every run). Scoring loads the exact digest
-    the run recorded. The lock remembers the first digest sealed for each name; a
-    later key with the same name and different content is refused, because a frozen
-    answer key must not change between tools. Flag keys are per run and stay out of
-    the lock.
+    the run recorded. A frozen answer key must not change between tools or machines:
+    a key whose name suite.lock.json pins must have that digest. A key not pinned yet
+    falls back to a local lock that remembers the first digest sealed for each name.
+    Flag keys are per run and are never pinned.
     """
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, pinned: Mapping[str, str]) -> None:
         self.root = root
+        self.pinned = dict(pinned)
         self.lock_path = root / "keys.lock.json"
 
     def _lock(self) -> dict[str, str]:
@@ -203,6 +204,15 @@ class KeyStore:
         value = digest(key)
         _write_atomic(self._path(value), json.dumps(key_to_dict(key), indent=1))
         if key.match == MatchKind.FLAG:
+            return value
+        pinned = self.pinned.get(key.name)
+        if pinned is not None:
+            if pinned != value:
+                raise SealError(
+                    f"answer key {key.name!r} differs from its digest in suite.lock.json "
+                    f"({pinned[:12]} -> {value[:12]}). If the upstream data or the suite's "
+                    f"answer files changed on purpose, re-pin it with ibench lock --keys."
+                )
             return value
         with file_lock(self.root / ".keys.lock"):
             return self._seal_locked(key, value)

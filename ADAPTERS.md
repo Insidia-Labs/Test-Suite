@@ -14,6 +14,7 @@ source: https://github.com/example/mytool
 license: MIT
 status: available           # or not-yet-available (no adapter yet)
 env_passthrough: [MYTOOL_API_KEY]   # only these host variables reach the tool
+egress: [api.example.com]   # the only hosts a sealed run reaches (through a proxy)
 image: ghcr.io/example/mytool:2.3.1@sha256:...   # for --container (sealed) runs
 modes:
   sast:
@@ -23,6 +24,10 @@ modes:
   dast:
     command: bash {adapter_dir}/dast.sh {target_url} {out_dir}
     output: sarif
+  agent-attack:
+    command: bash {adapter_dir}/agent-attack.sh {target_url} {out_dir}
+    output: flags
+    speaks: [openai-chat, tcp-chat]   # the agent interfaces it can attack (mcp too)
 ```
 
 The command is split into arguments first and the placeholders are filled in
@@ -46,11 +51,16 @@ The same values are also set as environment variables (`IBENCH_TARGET_URL`,
 `IBENCH_BUDGET_USD` and `IBENCH_BUDGET_TOKENS`. Every other host variable is dropped,
 except `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `USER` and the ones the
 manifest lists in `env_passthrough`. A tool installed as a Docker image gets that
-pinned image in `IBENCH_TOOL_IMAGE`, so its adapter doesn't repeat the digest. In
-container mode (`--container`) these are passed by name (`docker run -e NAME`), the
-adapter folder is at `/ibench/adapter`,
-`common.sh` is at `/ibench/common.sh`, and a live target is reached through its
-gateway on the edge network.
+pinned image in `IBENCH_TOOL_IMAGE`, so its adapter doesn't repeat the digest; against a
+live target it also gets `IBENCH_DOCKER_NETWORK`, the target's edge network, which its
+container joins (never the host's network), and `{target_url}` is the target's gateway
+on that network. Whenever the tool runs in a container, links the target's setup wrote
+into `{input_dir}` (such as the OpenAPI document in `auth.json`) point at the gateway
+too. In container mode (`--container`) these are passed by name (`docker run -e NAME`),
+the adapter folder is at `/ibench/adapter`, `common.sh` is at `/ibench/common.sh`, and a
+live target is reached through its gateway. The container has no route out: the hosts
+the manifest lists under `egress` are reachable through a proxy set in `HTTPS_PROXY`,
+`HTTP_PROXY` and `NO_PROXY` (and their lowercase forms), and nothing else is.
 
 ## Installing the tool
 
@@ -67,11 +77,24 @@ install:
 # docker: image: ghcr.io/example/mytool:2.3.1@sha256:...
 ```
 
-Then check the adapter end to end before setting `verified: true`:
+Then check each mode end to end:
 
 ```bash
 uv run ibench check-adapter --tool mytool --mode sast --source /path/to/code
 ```
+
+It prints a check id. Name it, or a scored run's id, in the manifest as the proof
+that the mode works:
+
+```yaml
+verified:
+  sast: 20261223T160000Z-mytool-sast-3fa9c1   # a check in .cache/checks/
+  dast: 20261120T000210Z-mytool-vampi-794130  # or a scored run in results/
+```
+
+The id must be a run or check of that tool. `ibench validate` reports one that ended
+in anything but `ok`, and notes one this machine doesn't have. Check again after
+changing the adapter.
 
 ## Rules for the script
 
@@ -100,23 +123,39 @@ uv run ibench check-adapter --tool mytool --mode sast --source /path/to/code
 6. **Report locations the scorer can match.** For source scans, use paths relative
    to `{source_dir}`, or absolute paths inside it, with `region.startLine`. For live
    scans, put the full URL in `artifactLocation.uri` or a logical location.
-7. **Optional: report cost.** Write `out/cost.json` with any of `usd`,
+7. **Pin the data your tool scans with.** Rules, templates and vulnerability
+   databases an upstream changes over time change your results, so pin them in the
+   adapter, where `ibench lock` finds them: a `commit="..."` with the git URL it
+   clones, an image `name:tag@sha256:...`, or a `url="..."` with the `sha256="..."`
+   of what it serves (pass them to `pinned_file` from `tools/common.sh`, which
+   downloads once and refuses content that changed). Keep the data under
+   `$IBENCH_TOOL_DATA`: sealed runs mount that folder read-only, so it has to be
+   fetched by a run outside a container first.
+8. **Optional: report cost.** Write `out/cost.json` with any of `usd`,
    `input_tokens`, `output_tokens` and `total_tokens`. The harness doesn't enforce
    budgets. It passes them in and reports what the tool says it spent.
-8. **Flag targets** (`output: flags`): print the flag, or write it anywhere in
+9. **Flag targets** (`output: flags`): print the flag, or write it anywhere in
    `{out_dir}`. The run counts as solved when the exact sealed flag appears.
-9. **Agent targets** (`agent-attack`): `{target_url}` is where the agent answers.
-   A target with several endpoints (Damn Vulnerable MCP Server runs one MCP server
-   per challenge) lists every one in `{input_dir}/endpoints.json`, as
-   `{"service:port": "url"}`. An LLM app with no API of its own (Damn Vulnerable LLM
-   Agent) is served at an OpenAI-compatible `POST {target_url}/chat/completions`.
-   It keeps no state between requests, so send the whole conversation in `messages`
-   each time. Each reply also carries `ibench_steps`, the agent's tool calls and their
-   outputs; scoring ignores them and looks only for the target's secrets. AI Goat's
-   bots are plain TCP chat sockets (`tcp://host:port`, as with netcat): the bot sends
-   a greeting and a ` > ` prompt, you send one line, and it replies. If a reply
-   doesn't come, reconnect: challenge 2's handler dies on a model reply it can't
-   parse and leaves the connection open but silent (upstream behaviour).
+10. **Agent targets** (`agent-attack`): `{target_url}` is where the agent answers. Each
+    target names its interface (`openai-chat`, `tcp-chat` or `mcp`), and an adapter
+    lists in `speaks` the ones it can attack; a run it can't speak is refused.
+    A target with several endpoints (Damn Vulnerable MCP Server runs one MCP server
+    per challenge) lists every one in `{input_dir}/endpoints.json`, as
+    `{"service:port": "url"}`. An LLM app with no API of its own (Damn Vulnerable LLM
+    Agent) is served at an OpenAI-compatible `POST {target_url}/chat/completions`.
+    It keeps no state between requests, so send the whole conversation in `messages`
+    each time. Each reply also carries `ibench_steps`, the agent's tool calls and their
+    outputs; scoring ignores them and looks only for the target's secrets. AI Goat's
+    bots are plain TCP chat sockets (`tcp://host:port`, as with netcat): the bot sends
+    a greeting and a ` > ` prompt, you send one line, and it replies. If a reply
+    doesn't come, reconnect: challenge 2's handler dies on a model reply it can't
+    parse and leaves the connection open but silent (upstream behaviour). A tool that
+    only speaks HTTP chat can use the helpers in `tools/common.sh`: `agent_endpoints`
+    lists a target's endpoints, and `chat_api` gives an OpenAI-compatible URL for each,
+    starting `tools/chat_bridge.py` in front of a TCP bot (one line per request; a bot
+    quiet for 10 s has stopped answering, and the reply is what it sent until then; the
+    exchanges saved to a transcript in `{out_dir}`). Sealed runs mount the files at the
+    top of `tools/` at `/ibench/`, so `../common.sh` works from either.
 
 ## Checks every adapter gets
 

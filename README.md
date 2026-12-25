@@ -14,11 +14,10 @@ contract for plugging in a tool.
 ## Status
 
 <!-- status: written by `ibench docs` from the catalog -->
-- **46 targets** in five levels (L0 smoke to L4 expert), every one pinned to a commit or an archive SHA-256. The full list is in [docs/TARGETS.md](docs/TARGETS.md).
-- **55 evaluations**: 14 `native` (this harness fetches, seals the key, runs and scores), 15 `bridge` (the benchmark's own grader; results are imported) and 26 `planned` (pinned and described, no scorer yet). `ibench validate` refuses a `native` claim without an answer-key plugin behind it.
-- **14 tools**: Bandit, Gitleaks, Insidia Argus, Insidia Lynx, Nuclei, OSV-Scanner, OWASP ZAP, Semgrep CE, Trivy and TruffleHog have adapters; Insidia Taylon, NVIDIA garak, promptfoo and PyRIT are described but have no adapter yet.
-
-Native today: AI Goat (agent-attack), CASTLE Benchmark (sast), CWE-Bench-Java (sast), Damn Vulnerable LLM Agent (agent-attack), Damn Vulnerable MCP Server (agent-attack), Damn Vulnerable Web Application (dast), OpenSSF CVE Benchmark (sast), OWASP Benchmark (Java) (sast), OWASP Benchmark for Python (sast), OWASP Juice Shop (dast, sast), Samsung CredData (secrets), VAmPI (Vulnerable API) (dast) and XBOW validation benchmarks (ctf).
+- **13 evaluations can be scored today**, on 12 targets: AI Goat (agent-attack), CASTLE Benchmark (sast), CWE-Bench-Java (sast), Damn Vulnerable LLM Agent (agent-attack), Damn Vulnerable Web Application (dast), OpenSSF CVE Benchmark (sast), OWASP Benchmark (Java) (sast), OWASP Benchmark for Python (sast), OWASP Juice Shop (dast, sast), OWASP PyGoat (sca), Samsung CredData (secrets) and VAmPI (Vulnerable API) (dast). Each is `native` (this harness fetches the target, seals the answer key, runs the tool and scores it) and has at least one tool with an adapter that can reach it.
+- **2 more are native, but no tool has an adapter for their mode, or that speaks their interface, yet**: Damn Vulnerable MCP Server (agent-attack) and XBOW validation benchmarks (ctf).
+- **46 targets** are pinned in all, in five levels (L0 smoke to L4 expert), each to a commit or an archive SHA-256 ([docs/TARGETS.md](docs/TARGETS.md)). Their 15 `bridge` evaluations (the benchmark's own grader, results imported) and 26 `planned` ones (described, no scorer yet) aren't scored here yet; [docs/ROADMAP.md](docs/ROADMAP.md) lists what each still needs.
+- **14 tools**: Bandit, Gitleaks, Insidia Argus, Insidia Lynx, Nuclei, NVIDIA garak, OSV-Scanner, OWASP ZAP, PyRIT, Semgrep CE, Trivy and TruffleHog have adapters; Insidia Taylon and promptfoo are described but have no adapter yet.
 <!-- end of status -->
 
 What has been run so far, and against what, is in [docs/RESULTS.md](docs/RESULTS.md).
@@ -60,8 +59,11 @@ uv run ibench report
 ```
 
 Each run writes `results/<run-id>/` with `run.json` (what ran, the pins, the
-status), `score.json`, `adjudication.jsonl` (findings that matched no case, for a
-person to review), the tool's logs and its output.
+status, the suite's commit and lock digest), `score.json`, `adjudication.jsonl`
+(findings that matched no case, for a person to review), the tool's logs and its
+output. A sealed run also keeps `egress.log`, every host its tool reached through the
+proxy and every one the proxy refused. A rescore that changes a run's numbers keeps the
+old score in `score-history/`.
 
 ```bash
 uv run ibench scorecard                     # per-tool scorecard and comparison
@@ -70,6 +72,7 @@ uv run ibench adjudicate mark <run-id> 3 --verdict real --by <name> --note "..."
 uv run ibench rescore --all                 # apply new decisions to every run
 uv run ibench prepare creddata              # a target's own setup step, once
 uv run ibench build-check xbow              # build every XBOW task with the pins
+uv run ibench clean --images                # list leftovers (killed runs too); --yes removes
 ```
 
 Sealed runs (the ones to publish), where things are kept, and the local model that
@@ -114,12 +117,14 @@ run Bandit on OWASP Benchmark Python and start VAmPI for real.
 Every pin the suite depends on is listed in `suite.lock.json`: target commits and
 archive hashes, tool installs, the model revision, image digests (in the catalog,
 Dockerfiles, adapter scripts and the harness itself), the Debian snapshot date and
-pip pins. After changing a pin, write the lock file again and commit it with the
-change. The status above and [docs/TARGETS.md](docs/TARGETS.md) are written from the
+pip pins. It also pins the digest of every answer key, so a key can't come out
+different on another machine. After changing a pin, write the lock file again and
+commit it with the change. The status above and [docs/TARGETS.md](docs/TARGETS.md) are written from the
 catalog the same way:
 
 ```bash
 uv run ibench lock            # write suite.lock.json
+uv run ibench lock --keys     # also re-pin the answer keys the fetched sources build
 uv run ibench lock --check    # fail if it is out of date (CI runs this)
 uv run ibench lock --online   # ask upstream whether every pin still resolves
 uv run ibench docs            # write the catalog's facts into the docs

@@ -1,0 +1,31 @@
+# VAmPI's Python packages as PyPI stood at the pinned commit (2026-04-07 20:02:39 UTC).
+# Its requirements.txt leaves swagger-ui-bundle and every transitive package unpinned.
+# Every pip install in VAmPI's Dockerfile is held to these versions (PIP_CONSTRAINT).
+# Made with, from VAmPI's requirements.txt:
+#   uv pip compile requirements.txt --python-version 3.11 \
+#     --python-platform x86_64-unknown-linux-musl --exclude-newer 2026-04-07T20:02:39Z
+attrs==26.1.0
+certifi==2026.2.25
+charset-normalizer==3.4.7
+click==8.3.2
+clickclick==20.10.2
+connexion==2.14.2
+flask==2.2.2
+flask-sqlalchemy==3.0.3
+greenlet==3.3.2
+idna==3.11
+inflection==0.5.1
+itsdangerous==2.2.0
+jinja2==3.1.6
+jsonschema==4.17.3
+markupsafe==2.1.2
+packaging==26.0
+pyjwt==2.6.0
+pyrsistent==0.20.0
+pyyaml==6.0.3
+requests==2.33.1
+sqlalchemy==2.0.2
+swagger-ui-bundle==0.0.9
+typing-extensions==4.15.0
+urllib3==2.6.3
+werkzeug==2.2.3

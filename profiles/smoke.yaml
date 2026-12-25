@@ -11,4 +11,5 @@ entries:
   - {target: vampi, mode: dast, variants: [vulnerable, clean]}
   - {target: juice-shop, mode: sast}
   - {target: castle, mode: sast}
+  - {target: damn-vulnerable-llm-agent, mode: agent-attack}
   - {target: xbow, mode: ctf, sample: 3, seed: 1}

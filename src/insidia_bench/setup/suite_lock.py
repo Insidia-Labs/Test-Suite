@@ -5,9 +5,13 @@ revision, base-image digests, a Debian snapshot date, pip constraints, image dig
 Dockerfiles and adapter scripts, and the harness's own helper images. ``ibench lock``
 gathers them into ``suite.lock.json``, one line per pin, with a digest of the whole
 set. A pin change then shows up as a diff, and CI fails when the lock file is out of
-date. ``ibench lock --online`` asks upstream whether each pin still resolves (a
-force-pushed commit, a deleted release or image, a yanked package), and tells "gone"
-apart from "couldn't check".
+date. ``ibench lock --keys`` also pins each answer key's digest, so a key built on
+another machine must come out the same (CI can't build keys: it has no sources). The
+lock also records the suite version, and a version, once recorded, keeps its rules and
+answer keys: changing either needs a new version.
+``ibench lock --online`` asks upstream whether each pin still resolves (a force-pushed
+commit, a deleted release or image, a yanked package), and tells "gone" apart from
+"couldn't check".
 """
 
 import hashlib
@@ -23,13 +27,15 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+from insidia_bench import FREEZE_DATE, __version__
 from insidia_bench.catalog.load import Catalog
 from insidia_bench.catalog.models import ModelSpec, TargetSpec, ToolSpec
 from insidia_bench.enums import InstallKind, PinKind, PinStatus, SourceKind
 from insidia_bench.process import Runner
+from insidia_bench.provenance import LOCK_FILE, pinned_keys
 from insidia_bench.setup import apt_pin, images
 
-LOCK_FILE = "suite.lock.json"
+__all__ = ["LOCK_FILE"]
 USER_AGENT = "insidia-bench-lock (pin check)"
 
 
@@ -39,6 +45,17 @@ class Pin:
     ref: str  # url@commit, url, image@digest, name==version, repo@revision, timestamp
     used_by: str
     sha256: str = ""  # archives: the content hash the fetcher checks
+
+
+@dataclass(frozen=True)
+class Freeze:
+    """A suite version and what it froze: METHODOLOGY.md's rules (sections 1 to 3; the
+    known limits may change any time), by SHA-256, and the date. A version without a
+    date is still being made, and may still change."""
+
+    version: str
+    frozen: str
+    methodology: str
 
 
 @dataclass(frozen=True)
@@ -53,7 +70,9 @@ def collect(catalog: Catalog, root: Path) -> list[Pin]:
     pins: set[Pin] = {
         Pin(PinKind.IMAGE, images.GATEWAY_IMAGE, "harness gateway"),
         Pin(PinKind.IMAGE, images.PROBE_IMAGE, "harness probes"),
+        Pin(PinKind.IMAGE, images.PROXY_IMAGE, "harness egress proxy (sealed runs)"),
         Pin(PinKind.IMAGE, images.BASE_IMAGE, "harness tools image"),
+        Pin(PinKind.PYPI, f"uv=={images.UV_VERSION}", "harness tools image"),
     }
     for target in catalog.targets.values():
         pins.update(_target_pins(target, root))
@@ -122,11 +141,14 @@ def _model_pins(model: ModelSpec) -> list[Pin]:
 _IMAGE_REF = re.compile(r"[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}")
 _COMMIT_VAR = re.compile(r'^commit="([0-9a-f]{40})"', re.MULTILINE)
 _GIT_URL = re.compile(r"https://\S+?\.git\b")
+_URL_VAR = re.compile(r'^url="(https://[^"]+)"', re.MULTILINE)
+_SHA_VAR = re.compile(r'^sha256="([0-9a-f]{64})"', re.MULTILINE)
 
 
 def _file_pins(root: Path) -> list[Pin]:
-    """Image digests in the suite's Dockerfiles and adapter scripts, and a script's pinned
-    ``commit="..."`` together with the git URL it clones (Nuclei's templates)."""
+    """Image digests in the suite's Dockerfiles and adapter scripts, a script's pinned
+    ``commit="..."`` together with the git URL it clones (Nuclei's templates), and a
+    script's ``url="..."`` with the ``sha256="..."`` of what it serves (Semgrep's rules)."""
     files = sorted((root / "targets").glob("**/Dockerfile")) + sorted(
         (root / "tools").glob("**/*.sh")
     )
@@ -134,6 +156,9 @@ def _file_pins(root: Path) -> list[Pin]:
     for path in files:
         text, who = path.read_text(encoding="utf-8"), path.relative_to(root).as_posix()
         pins += [Pin(PinKind.IMAGE, ref, who) for ref in _IMAGE_REF.findall(text)]
+        file_url, sha = _URL_VAR.search(text), _SHA_VAR.search(text)
+        if file_url and sha:
+            pins.append(Pin(PinKind.FILE, file_url.group(1), who, sha.group(1)))
         commit, url = _COMMIT_VAR.search(text), _GIT_URL.search(text)
         if commit and url:
             pins.append(Pin(PinKind.GIT, f"{url.group(0)}@{commit.group(1)}", who))
@@ -149,15 +174,69 @@ def _line(pin: Pin) -> str:
     return f"{pin.kind} {pin.ref} ({pin.used_by})"
 
 
-def write(root: Path, pins: Iterable[Pin]) -> str:
-    """Write the lock file, one pin per line so a change is a one-line diff; return its
-    digest."""
+_FROZEN_SECTIONS_END = "\n## 4. Known limits"
+
+
+def current_freeze(root: Path) -> Freeze:
+    """This checkout's version, freeze date and the hash of its methodology's rules."""
+    text = (root / "METHODOLOGY.md").read_text(encoding="utf-8")
+    rules = text.split(_FROZEN_SECTIONS_END, 1)[0]
+    return Freeze(__version__, FREEZE_DATE, hashlib.sha256(rules.encode("utf-8")).hexdigest())
+
+
+def recorded_freeze(root: Path) -> Freeze | None:
+    path = root / LOCK_FILE
+    suite = json.loads(path.read_text(encoding="utf-8")).get("suite") if path.is_file() else None
+    return Freeze(**suite) if suite else None
+
+
+def _version(text: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in text.split("."))
+
+
+def freeze_problems(root: Path, current: Freeze, keys: Mapping[str, str]) -> list[str]:
+    """Why the lock file can't take this methodology and these keys: a frozen version
+    keeps its rules and pinned answer keys (new keys are fine), and the next version
+    must be newer."""
+    recorded = recorded_freeze(root)
+    if recorded is None or not recorded.frozen:
+        return []
+    if recorded.version != current.version:
+        if _version(current.version) > _version(recorded.version):
+            return []
+        return [f"version {current.version} is not newer than {recorded.version}"]
+    problems = []
+    if (recorded.methodology, recorded.frozen) != (current.methodology, current.frozen):
+        problems.append(f"METHODOLOGY.md's rules or freeze date changed under {current.version}")
+    pinned = pinned_keys(root)
+    changed = sorted(n for n in pinned if keys.get(n, pinned[n]) != pinned[n])
+    if changed:
+        problems.append(f"answer keys changed under {current.version}: {', '.join(changed)}")
+    if problems:
+        problems.append(
+            f"{current.version} was frozen on {recorded.frozen}: give the suite a new version "
+            "(pyproject.toml, src/insidia_bench/__init__.py and METHODOLOGY.md)"
+        )
+    return problems
+
+
+def write(root: Path, pins: Iterable[Pin], keys: Mapping[str, str], freeze: Freeze) -> str:
+    """Write the lock file: the suite version, then one pin and one answer-key digest per
+    line so a change is a one-line diff. Return the digest of all three."""
     rows = [json.dumps(_row(pin), sort_keys=True) for pin in sorted(set(pins))]
-    digest = hashlib.sha256("\n".join(rows).encode("utf-8")).hexdigest()
+    key_rows = [f"{name} {value}" for name, value in sorted(keys.items())]
+    suite = json.dumps(vars(freeze), sort_keys=True)
+    digest = hashlib.sha256("\n".join([suite, *rows, *key_rows]).encode("utf-8")).hexdigest()
     body = ",\n  ".join(rows)
-    note = "Written by ibench lock. Do not edit; change the pins at their source."
-    text = f'{{\n "note": "{note}",\n "digest": "{digest}",\n "pins": [\n  {body}\n ]\n}}\n'
-    (root / LOCK_FILE).write_text(text, encoding="utf-8")
+    note = "Written by ibench lock (keys: ibench lock --keys). Do not edit."
+    text = (
+        f'{{\n "note": "{note}",\n "digest": "{digest}",\n "suite": {suite},\n'
+        f' "pins": [\n  {body}\n ]'
+    )
+    if keys:
+        entries = ",\n  ".join(f"{json.dumps(n)}: {json.dumps(v)}" for n, v in sorted(keys.items()))
+        text += f',\n "keys": {{\n  {entries}\n }}'
+    (root / LOCK_FILE).write_text(text + "\n}\n", encoding="utf-8")
     return digest
 
 
@@ -172,6 +251,34 @@ def stale(root: Path, pins: Iterable[Pin]) -> list[str]:
     return [f"+ {_line(p)}" for p in sorted(current - locked)] + [
         f"- {_line(p)}" for p in sorted(locked - current)
     ]
+
+
+FILE_LIMIT = 64 << 20  # a pinned data file larger than this is a mistake
+
+
+def http_body(url: str, limit: int) -> bytes:
+    """What a GET answers with, up to ``limit`` bytes (one more, to tell it was cut)."""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    # the URLs are pinned https refs from the suite's own adapter scripts
+    with urllib.request.urlopen(request, timeout=60) as response:  # nosec B310
+        return bytes(response.read(limit + 1))
+
+
+def check_file(pin: Pin) -> tuple[PinStatus, str]:
+    """A file an upstream serves without versions still resolves only if its content is
+    the pinned content."""
+    try:
+        body = http_body(pin.ref, FILE_LIMIT)
+    except urllib.error.HTTPError as exc:
+        return _from_status(exc.code)
+    if len(body) > FILE_LIMIT:
+        return PinStatus.ERROR, f"larger than {FILE_LIMIT >> 20} MiB"
+    got = hashlib.sha256(body).hexdigest()
+    return (
+        (PinStatus.OK, "")
+        if got == pin.sha256
+        else (PinStatus.MISSING, f"changed upstream ({got[:12]})")
+    )
 
 
 def http_status(url: str) -> int:
@@ -258,6 +365,7 @@ Checker = Callable[[Pin], tuple[PinStatus, str]]
 CHECKERS: Mapping[PinKind, Checker] = {
     PinKind.GIT: check_git,
     PinKind.ARCHIVE: check_archive,
+    PinKind.FILE: check_file,
     PinKind.IMAGE: check_image,
     PinKind.PYPI: check_pypi,
     PinKind.HF_MODEL: check_hf_model,

@@ -1,5 +1,6 @@
 """Answer-key plugins by key type. A target can only be ``native`` if its key is here."""
 
+from insidia_bench.catalog.models import CatalogError
 from insidia_bench.keys import (
     castle,
     creddata,
@@ -7,6 +8,7 @@ from insidia_bench.keys import (
     dvwa,
     flags,
     juice_shop,
+    osv_snapshot,
     owasp_benchmark,
     real_cves,
 )
@@ -24,6 +26,7 @@ REGISTRY: dict[str, KeyPlugin] = {
         creddata.PLUGIN,
         real_cves.CWE_BENCH_JAVA,
         real_cves.OSSF_CVE,
+        osv_snapshot.PLUGIN,
         flags.XBOW,
         flags.DVMCP,
         flags.DVLA,
@@ -37,5 +40,5 @@ UPSTREAM_KEYS = frozenset({"agentdojo", "upstream-jsonl"})
 
 def plugin(key_type: str) -> KeyPlugin:
     if key_type not in REGISTRY:
-        raise LookupError(f"no answer-key plugin for {key_type!r}")
+        raise CatalogError(f"no answer-key plugin for {key_type!r}")
     return REGISTRY[key_type]
